@@ -15,7 +15,7 @@ import { Bookings, type BookingView } from '../features/bookings/Bookings'
 import { Calendar } from '../features/calendar/Calendar'
 import { Friends, InviteForm, type FriendsView } from '../features/friends/Friends'
 import { Notifications } from '../features/notifications/Notifications'
-import { Settings } from '../features/settings/Settings'
+import { Settings, type SettingsTab } from '../features/settings/Settings'
 import {
   friendsOf,
   isFriend,
@@ -35,6 +35,7 @@ const navigation = [
   { id: 'messages', label: '消息', icon: Bell },
 ] as const
 type Route = (typeof navigation)[number]['id'] | 'settings'
+const defaultSettingsTab: SettingsTab = 'account'
 type Overlay =
   | { type: 'search' | 'availability' | 'invite' }
   | { type: 'activity' | 'edit-activity' | 'delete-activity'; id: string; calendar: string }
@@ -44,9 +45,11 @@ type Overlay =
   | { type: 'new-proposal'; booking: string; kind: 'change' | 'cancel' }
 
 const currentRoute = (): Route =>
-  location.hash === '#settings'
+  location.hash === '#settings' || (!location.hash && location.pathname === '/settings')
     ? 'settings'
     : (navigation.find((item) => `#${item.id}` === location.hash)?.id ?? 'calendar')
+
+const routeHref = (route: Route) => `/#${route}`
 
 function SearchDialog({
   state,
@@ -105,6 +108,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   const [targetId, setTarget] = useState(state.viewer)
   const [bookingView, setBookingView] = useState<BookingView>('inbox')
   const [friendView, setFriendView] = useState<FriendsView>('friends')
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(defaultSettingsTab)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const main = useRef<HTMLElement>(null)
   const poll = useRef(workspace.poll)
@@ -121,7 +125,9 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
 
   useEffect(() => {
     function update() {
-      setRoute(currentRoute())
+      const next = currentRoute()
+      if (next === 'settings') setSettingsTab(defaultSettingsTab)
+      setRoute(next)
       setOverlay(null)
     }
     window.addEventListener('hashchange', update)
@@ -137,8 +143,9 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   }, [route, overlay, working, reading])
 
   function navigate(next: Route) {
+    if (next === 'settings') setSettingsTab(defaultSettingsTab)
     if (next === route) return
-    history.pushState(null, '', `#${next}`)
+    history.pushState(null, '', routeHref(next))
     setRoute(next)
     main.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
@@ -324,7 +331,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
         <div className="topbar-inner">
           <a
             className="brand-link"
-            href="#calendar"
+            href={routeHref('calendar')}
             onClick={(event) => {
               event.preventDefault()
               viewCalendar(state.viewer)
@@ -338,7 +345,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
               return (
                 <a
                   key={id}
-                  href={`#${id}`}
+                  href={routeHref(id)}
                   aria-current={route === id ? 'page' : undefined}
                   aria-label={
                     badge && badge.count > 0 ? `${label}，${badge.count} 条${badge.description}` : undefined
@@ -434,7 +441,14 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
           />
         )}
         {route === 'messages' && <Notifications {...{ state, zone, action }} onBooking={openBooking} />}
-        {route === 'settings' && <Settings {...{ state, zone, action }} onSessionExpired={clear} />}
+        {route === 'settings' && (
+          <Settings
+            {...{ state, zone, action }}
+            tab={settingsTab}
+            onTabChange={setSettingsTab}
+            onSessionExpired={clear}
+          />
+        )}
       </main>
       {renderOverlay()}
       <div className="toast-area" role="status" aria-live="polite" aria-atomic="true">

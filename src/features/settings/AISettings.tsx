@@ -114,6 +114,153 @@ function TokenCard({
   )
 }
 
+type TokenVerification = { challenge: string; retryAt: number }
+
+function CreateTokenDialog({
+  availableScopes,
+  verification,
+  api,
+  onVerification,
+  onCreated,
+  onClose,
+}: {
+  availableScopes: string[]
+  verification: TokenVerification
+  api: typeof request
+  onVerification: (verification: TokenVerification) => void
+  onCreated: (result: { secret: string; token: AccessToken }) => void
+  onClose: () => void
+}) {
+  const operation = useOperation()
+  const [preset, setPreset] = useState<Preset>('read')
+  const [selected, setSelected] = useState<string[] | null>(null)
+  const [clock, setClock] = useState(Date.now)
+  const scopes = selected ?? presetScopes(availableScopes, preset)
+  const remaining = Math.max(0, Math.ceil((verification.retryAt - clock) / 1000))
+  const coolingDown = remaining > 0
+
+  useEffect(() => {
+    if (!coolingDown) return
+    const timer = window.setInterval(() => setClock(Date.now()), 250)
+    return () => window.clearInterval(timer)
+  }, [coolingDown])
+
+  return (
+    <Modal
+      title="创建访问令牌"
+      description="选择令牌权限和有效期，并验证邮箱后创建。"
+      busy={operation.busy}
+      onClose={onClose}
+    >
+      <Form
+        busy={operation.busy}
+        error={operation.error}
+        onSubmit={(data) =>
+          void operation.run(async () => {
+            if (!verification.challenge) throw new InputError('请先获取邮箱验证码。')
+            const result = await api<{ secret: string; token: AccessToken }>('/api/ai/tokens', {
+              name: fieldValue(data, 'name').trim(),
+              scopes,
+              expires_in_days: Number(fieldValue(data, 'days')),
+              challenge: verification.challenge,
+              code: fieldValue(data, 'code'),
+              acknowledged: data.has('acknowledged'),
+            })
+            onCreated(result)
+          })
+        }
+      >
+        <div className="field-row">
+          <Field label="名称">
+            <input name="name" maxLength={80} required />
+          </Field>
+          <Field label="有效天数（1–365）">
+            <input name="days" type="number" min={1} max={365} defaultValue={90} required />
+          </Field>
+        </div>
+        <Field label="权限预设">
+          <select
+            name="preset"
+            value={preset}
+            onChange={(event) => {
+              setPreset(event.target.value as Preset)
+              setSelected(null)
+            }}
+          >
+            <option value="read">只读</option>
+            <option value="scheduling">日程协调</option>
+            <option value="all">全部支持的权限</option>
+            <option value="custom" disabled>
+              自定义
+            </option>
+          </select>
+        </Field>
+        <div className="scope-list" role="group" aria-label="具体权限">
+          {availableScopes.map((scope) => (
+            <label className="checkbox" key={scope}>
+              <input
+                type="checkbox"
+                name="scope"
+                value={scope}
+                checked={scopes.includes(scope)}
+                onChange={(event) => {
+                  setSelected(
+                    event.target.checked ? [...scopes, scope] : scopes.filter((value) => value !== scope),
+                  )
+                  setPreset('custom')
+                }}
+              />
+              {labels[scope] || scope}
+            </label>
+          ))}
+        </div>
+        <div className="code-row">
+          <Field label="邮箱验证码">
+            <input
+              name="code"
+              inputMode="numeric"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              autoComplete="one-time-code"
+              required
+            />
+          </Field>
+          <Button
+            disabled={coolingDown}
+            onClick={() =>
+              void operation.run(async () => {
+                const result = await api<{ challenge: string; retryAfter: number }>(
+                  '/api/ai/tokens/code',
+                  {},
+                )
+                const now = Date.now()
+                setClock(now)
+                onVerification({
+                  challenge: result.challenge,
+                  retryAt: now + result.retryAfter * 1000,
+                })
+              })
+            }
+          >
+            {coolingDown ? `${remaining}秒后重发` : '获取验证码'}
+          </Button>
+        </div>
+        <label className="checkbox">
+          <input name="acknowledged" type="checkbox" required />
+          我知道令牌只显示一次。
+        </label>
+        {verification.challenge && <p role="status">验证码已提交发送，请查看邮箱。</p>}
+        <div className="dialog-actions">
+          <Button onClick={onClose}>取消</Button>
+          <Button type="submit" variant="primary">
+            创建令牌
+          </Button>
+        </div>
+      </Form>
+    </Modal>
+  )
+}
+
 export function AISettings({
   csrf,
   zone,
@@ -126,21 +273,14 @@ export function AISettings({
   const [info, setInfo] = useState<TokenSettings | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [preset, setPreset] = useState<Preset>('read')
-  const [selected, setSelected] = useState<string[] | null>(null)
-  const [challenge, setChallenge] = useState('')
-  const [retryAt, setRetryAt] = useState(0)
-  const [clock, setClock] = useState(Date.now)
+  const [creating, setCreating] = useState(false)
+  const [verification, setVerification] = useState<TokenVerification>({ challenge: '', retryAt: 0 })
   const [secret, setSecret] = useState('')
   const [show, setShow] = useState(false)
   const [status, setStatus] = useState('')
   const [revoke, setRevoke] = useState<AccessToken | null>(null)
-  const [formVersion, setFormVersion] = useState(0)
   const secretPanel = useRef<HTMLElement>(null)
-  const operation = useOperation()
   const revocation = useOperation()
-  const remaining = Math.max(0, Math.ceil((retryAt - clock) / 1000))
-  const coolingDown = remaining > 0
 
   useEffect(() => {
     let active = true
@@ -158,12 +298,6 @@ export function AISettings({
       active = false
     }
   }, [loadAttempt, onSessionExpired])
-
-  useEffect(() => {
-    if (!coolingDown) return
-    const timer = window.setInterval(() => setClock(Date.now()), 250)
-    return () => window.clearInterval(timer)
-  }, [coolingDown])
 
   useEffect(() => {
     if (secret) secretPanel.current?.scrollIntoView({ block: 'nearest' })
@@ -194,7 +328,6 @@ export function AISettings({
     ) : (
       <p role="status">正在加载 AI 接入设置…</p>
     )
-  const scopes = selected ?? presetScopes(info.scopes, preset)
 
   return (
     <div className="ai-settings">
@@ -266,131 +399,38 @@ export function AISettings({
         </section>
       )}
       <section className="settings-block form-group">
-        <h3 className="with-icon">
-          <KeyRound size={19} aria-hidden="true" />
-          创建访问令牌
-        </h3>
-        <Form
-          key={formVersion}
-          busy={operation.busy}
-          error={operation.error}
-          onSubmit={(data) =>
-            void operation.run(async () => {
-              if (!challenge) throw new InputError('请先获取邮箱验证码。')
-              const result = await api<{ secret: string; token: AccessToken }>('/api/ai/tokens', {
-                name: fieldValue(data, 'name').trim(),
-                scopes,
-                expires_in_days: Number(fieldValue(data, 'days')),
-                challenge,
-                code: fieldValue(data, 'code'),
-                acknowledged: data.has('acknowledged'),
-              })
-              setInfo((previous) => previous && { ...previous, tokens: [result.token, ...previous.tokens] })
-              setSecret(result.secret)
-              setShow(false)
-              setChallenge('')
-              setPreset('read')
-              setSelected(null)
-              setFormVersion(formVersion + 1)
-              setStatus('令牌已创建。')
-            })
-          }
-        >
-          <div className="field-row">
-            <Field label="名称">
-              <input name="name" maxLength={80} required />
-            </Field>
-            <Field label="有效天数（1–365）">
-              <input name="days" type="number" min={1} max={365} defaultValue={90} required />
-            </Field>
-          </div>
-          <Field label="权限预设">
-            <select
-              name="preset"
-              value={preset}
-              onChange={(event) => {
-                setPreset(event.target.value as Preset)
-                setSelected(null)
-              }}
-            >
-              <option value="read">只读</option>
-              <option value="scheduling">日程协调</option>
-              <option value="all">全部支持的权限</option>
-              <option value="custom" disabled>
-                自定义
-              </option>
-            </select>
-          </Field>
-          <div className="scope-list" role="group" aria-label="具体权限">
-            {info.scopes.map((scope) => (
-              <label className="checkbox" key={scope}>
-                <input
-                  type="checkbox"
-                  name="scope"
-                  value={scope}
-                  checked={scopes.includes(scope)}
-                  onChange={(event) => {
-                    setSelected(
-                      event.target.checked ? [...scopes, scope] : scopes.filter((value) => value !== scope),
-                    )
-                    setPreset('custom')
-                  }}
-                />
-                {labels[scope] || scope}
-              </label>
-            ))}
-          </div>
-          <div className="code-row">
-            <Field label="邮箱验证码">
-              <input
-                name="code"
-                inputMode="numeric"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                autoComplete="one-time-code"
-                required
-              />
-            </Field>
-            <Button
-              disabled={coolingDown}
-              onClick={() =>
-                void operation.run(async () => {
-                  const result = await api<{ challenge: string; retryAfter: number }>(
-                    '/api/ai/tokens/code',
-                    {},
-                  )
-                  const now = Date.now()
-                  setChallenge(result.challenge)
-                  setClock(now)
-                  setRetryAt(now + result.retryAfter * 1000)
-                  setStatus('验证码已提交发送，请查看邮箱。')
-                })
-              }
-            >
-              {coolingDown ? `${remaining}秒后重发` : '获取验证码'}
-            </Button>
-          </div>
-          <label className="checkbox">
-            <input name="acknowledged" type="checkbox" required />
-            我知道令牌只显示一次。
-          </label>
-          <div className="actions">
-            <Button type="submit" variant="primary">
-              创建令牌
-            </Button>
-          </div>
-        </Form>
-      </section>
-      <section className="settings-block form-group">
-        <h3 className="with-icon">
-          <ShieldCheck size={19} aria-hidden="true" />
-          管理令牌
-        </h3>
+        <div className="actions between">
+          <h3 className="with-icon">
+            <ShieldCheck size={19} aria-hidden="true" />
+            管理令牌
+          </h3>
+          <Button variant="primary" aria-haspopup="dialog" onClick={() => setCreating(true)}>
+            <KeyRound size={17} aria-hidden="true" />
+            创建访问令牌
+          </Button>
+        </div>
         {info.tokens.map((token) => (
           <TokenCard key={token.id} {...{ token, zone, api }} onRevoke={() => setRevoke(token)} />
         ))}
         {!info.tokens.length && <Empty title="还没有 AI 访问令牌" />}
       </section>
+      {creating && (
+        <CreateTokenDialog
+          availableScopes={info.scopes}
+          verification={verification}
+          api={api}
+          onVerification={setVerification}
+          onClose={() => setCreating(false)}
+          onCreated={({ secret: createdSecret, token }) => {
+            setInfo((previous) => previous && { ...previous, tokens: [token, ...previous.tokens] })
+            setSecret(createdSecret)
+            setShow(false)
+            setVerification((previous) => ({ ...previous, challenge: '' }))
+            setCreating(false)
+            setStatus('令牌已创建。')
+          }}
+        />
+      )}
       {revoke && (
         <Modal
           title="撤销令牌"

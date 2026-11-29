@@ -1,5 +1,4 @@
 import { Bell, Clock3, KeyRound, LogOut, Mail, SlidersHorizontal, UserRound } from 'lucide-react'
-import { useState } from 'react'
 import type { Snapshot } from '../../api/types'
 import type { Action } from '../../app/useWorkspace'
 import { HoursFields } from '../../components/HoursFields'
@@ -105,18 +104,23 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
   )
 }
 
+export type SettingsTab = 'general' | 'notifications' | 'account' | 'ai'
+
 export function Settings({
   state,
   zone,
   action,
+  tab,
+  onTabChange,
   onSessionExpired,
 }: {
   state: Snapshot
   zone: string
   action: Action
+  tab: SettingsTab
+  onTabChange: (tab: SettingsTab) => void
   onSessionExpired: () => void
 }) {
-  const [tab, setTab] = useState<'general' | 'notifications' | 'account' | 'ai'>('general')
   const operation = useOperation()
   const me = person(state, state.viewer)
   return (
@@ -128,8 +132,15 @@ export function Settings({
           <Choices
             label="设置分类"
             value={tab}
-            onChange={setTab}
+            onChange={onTabChange}
             options={[
+              [
+                'account',
+                <>
+                  <UserRound size={18} aria-hidden="true" />
+                  账号与登录
+                </>,
+              ],
               [
                 'general',
                 <>
@@ -142,13 +153,6 @@ export function Settings({
                 <>
                   <Bell size={18} aria-hidden="true" />
                   通知方式
-                </>,
-              ],
-              [
-                'account',
-                <>
-                  <UserRound size={18} aria-hidden="true" />
-                  账号与登录
                 </>,
               ],
               [
