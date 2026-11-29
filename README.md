@@ -1,0 +1,41 @@
+# DateMe frontend
+
+The browser application uses React, TypeScript, and Vite. Simplified Chinese is
+the UI language. Shared CSS tokens provide the slate, cream, coral, and amber
+palette, beveled surfaces, and pixel typography inspired by the
+[visual reference](https://poke-ex.lozumi.com/).
+
+## Development
+
+Start the Go application from the sibling `DateMe_backend` directory. Then run
+these commands from `DateMe_frontend` using Node 20.19+ within 20.x, or Node 22.12+.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite. Requests under `/api` go to
+`http://127.0.0.1:8080` by default. Set `DATEME_BACKEND_URL` before starting Vite
+to use another local backend port. The proxy preserves the browser-facing host
+for the Go server's local Origin check.
+
+Run `npm run build` to type-check and produce `dist/`. Go loads the sibling
+build when started from its backend directory. A deployment can set
+`-frontend <path-to-dist>` explicitly. Restart Go after replacing the build so
+its loaded index and the asset hashes match.
+
+## Source layout
+
+| Path | Responsibility |
+| --- | --- |
+| `src/app/` | Navigation, dialogs, session snapshot, and refresh lifecycle |
+| `src/api/` | Typed browser API contract and fetch client |
+| `src/components/` | Shared controls, dialogs, field labels, and action feedback |
+| `src/features/` | Authentication, calendar, bookings, friends, notifications, and settings |
+| `src/lib/` | Time zone helpers, projection selectors, and UI error messages |
+| `src/styles/` | Primitive and semantic tokens, shared component styles, and responsive layouts |
+
+The browser uses the server's scoped projections and HttpOnly session cookie.
+The CSRF token lives in the current session snapshot. A newly issued AI
+credential lives only in the mounted settings view until dismissed or left.
