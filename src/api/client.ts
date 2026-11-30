@@ -17,7 +17,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function request<T>(path: `/api/${string}`, body?: object, csrf?: string): Promise<T> {
+export async function request<T>(path: `/api/${string}`, body?: object, csrf?: string, timeout = 20_000): Promise<T> {
   const headers = new Headers({ Accept: 'application/json' })
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
@@ -30,7 +30,7 @@ export async function request<T>(path: `/api/${string}`, body?: object, csrf?: s
       headers,
       cache: 'no-store',
       credentials: 'same-origin',
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(timeout),
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {

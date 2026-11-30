@@ -19,6 +19,12 @@ export const statusLabels: Record<string, string> = {
 }
 
 const errorLabels: Record<string, string> = {
+  assistant_stream_interrupted: '回复连接已中断，请稍后重试。未确认的操作不会执行。',
+  assistant_not_configured: '日历精灵尚未连接 AI 服务，请管理员在后端 .env 配置 AI_API_KEY、AI_BASE_URL 和 AI_MODEL 后重启。',
+  assistant_unavailable: 'AI 服务暂时无法连接，请稍后重试，或请管理员检查服务配置和额度。',
+  assistant_invalid_response: 'AI 返回的内容暂时无法处理，请换一种说法再试。',
+  assistant_tool_limit: '这次查询步骤较多，请缩小日期范围或一次只处理一件事。',
+  assistant_action_expired: '操作卡片已过期或无效，请重新告诉精灵要做什么。',
   unauthenticated: '登录已过期，请重新登录。',
   backend_unavailable: '服务暂时不可用，请稍后重试。',
   network_error: '连接暂时中断。请刷新查看最新结果，再安全重试。',
