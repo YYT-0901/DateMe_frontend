@@ -9,6 +9,7 @@ import './styles/auth.css'
 import './styles/calendar.css'
 import './styles/records.css'
 import './styles/settings.css'
+import './styles/assistant.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

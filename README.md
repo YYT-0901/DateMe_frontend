@@ -37,5 +37,18 @@ its loaded index and the asset hashes match.
 | `src/styles/` | Primitive and semantic tokens, shared component styles, and responsive layouts |
 
 The browser uses the server's scoped projections and HttpOnly session cookie.
+
+`src/features/assistant/CalendarSprite.tsx` adds the signed-in calendar sprite,
+in-memory chat, and explicit action confirmation cards. Configure the compatible
+model API only in the backend `.env` (`AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`,
+`AI_TIMEOUT_SECONDS`, `AI_CHAT_RATE_LIMIT`); never add provider keys to `VITE_*`.
+The sprite sends messages to DateMe's session/CSRF-protected `/api/assistant`
+endpoints. Model-generated drafts do not execute until the user confirms a card.
+`SpriteDrawer.tsx` provides a right-side, resizable desktop drawer and a full-screen
+mobile view. `src/api/assistant.ts` consumes SSE incrementally; `AssistantMarkdown.tsx`
+renders typed Markdown using pinned react-markdown and remark-gfm dependencies,
+with raw HTML and images disabled. Stopping or closing cancels the model request;
+interrupted turns retain the user's request and partial reply in later context,
+marked as incomplete with no operation executed, so follow-up details can continue the request.
 The CSRF token lives in the current session snapshot. A newly issued AI
 credential lives only in the mounted settings view until dismissed or left.

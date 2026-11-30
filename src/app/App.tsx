@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Activity, Booking, Proposal, Snapshot } from '../api/types'
 import { Avatar, Brand, Button, Field, Modal, Notice, Status } from '../components/ui'
 import { Auth } from '../features/auth/Auth'
+import { CalendarSprite } from '../features/assistant/CalendarSprite'
 import { ActivityDetails, BookingDetails, ProposalDetails } from '../features/bookings/BookingDetails'
 import {
   AvailabilityForm,
@@ -25,7 +26,7 @@ import {
   pendingCount,
   pendingInviteCount,
 } from '../lib/snapshot'
-import { rangeLabel } from '../lib/time'
+import { rangeLabel, weekFor, zonedParts } from '../lib/time'
 import { useWorkspace } from './useWorkspace'
 
 const navigation = [
@@ -451,6 +452,17 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
         )}
       </main>
       {renderOverlay()}
+      <CalendarSprite
+        csrf={state.csrf}
+        visible={!overlay}
+        onSessionExpired={clear}
+        onSaved={() => refresh(state.week)}
+        onCalendar={(start) => {
+          setTarget(state.viewer)
+          navigate('calendar')
+          if (start) void refresh(weekFor(zonedParts(start, zone).day))
+        }}
+      />
       <div className="toast-area" role="status" aria-live="polite" aria-atomic="true">
         {workspace.toast && (
           <div className="panel toast">
