@@ -29,13 +29,15 @@ its loaded index and the asset hashes match.
 
 | Path | Responsibility |
 | --- | --- |
-| `src/app/` | Navigation, dialogs, session snapshot, and refresh lifecycle |
+| `src/app/` | Navigation, dialogs, page-resource cache, and refresh lifecycle |
 | `src/api/` | Typed browser API contract and fetch client |
 | `src/components/` | Shared controls, dialogs, field labels, and action feedback |
 | `src/features/` | Authentication, calendar, bookings, friends, notifications, and settings |
 | `src/lib/` | Time zone helpers, projection selectors, and UI error messages |
 | `src/styles/` | Primitive and semantic tokens, shared component styles, and responsive layouts |
 
-The browser uses the server's scoped projections and HttpOnly session cookie.
-The CSRF token lives in the current session snapshot. A newly issued AI
+The browser loads the application shell first, then requests only the active
+page. A friend's weekly calendar is fetched only after that member is selected.
+It uses the server's scoped projections and HttpOnly session cookie. The CSRF
+token lives in the page-resource cache. A newly issued AI
 credential lives only in the mounted settings view until dismissed or left.

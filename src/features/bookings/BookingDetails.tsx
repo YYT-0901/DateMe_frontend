@@ -1,6 +1,6 @@
 import { ArrowRight, History, LockKeyhole } from 'lucide-react'
 import type { ReactNode } from 'react'
-import type { Activity, Booking, Proposal, Snapshot } from '../../api/types'
+import type { Activity, Booking, BookingSummary, Proposal, Snapshot } from '../../api/types'
 import type { Action } from '../../app/useWorkspace'
 import { Badge, Button, Modal, Notice, Status } from '../../components/ui'
 import { useOperation } from '../../components/useOperation'
@@ -23,7 +23,7 @@ function DetailFacts({ rows }: { rows: readonly (readonly [string, ReactNode])[]
   )
 }
 
-export function BookingReplyButtons({ booking, action, onClose }: Actions & { booking: Booking }) {
+export function BookingReplyButtons({ booking, action, onClose }: Actions & { booking: Pick<BookingSummary, 'id'> }) {
   const operation = useOperation()
   const reply = (accept: boolean) =>
     void operation.run(async () => {

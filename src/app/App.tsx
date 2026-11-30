@@ -1,6 +1,6 @@
 import { Bell, CalendarDays, Inbox, RefreshCw, Search, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Activity, Booking, Proposal, Snapshot } from '../api/types'
+import type { Activity, BookingSummary, Proposal, Snapshot } from '../api/types'
 import { Avatar, Brand, Button, Field, Modal, Notice, Status } from '../components/ui'
 import { Auth } from '../features/auth/Auth'
 import { ActivityDetails, BookingDetails, ProposalDetails } from '../features/bookings/BookingDetails'
@@ -62,7 +62,7 @@ function SearchDialog({
   zone: string
   onClose: () => void
   onPerson: (id: string) => void
-  onBooking: (booking: Booking) => void
+  onBooking: (booking: BookingSummary) => void
 }) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLocaleLowerCase()
@@ -112,14 +112,29 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const main = useRef<HTMLElement>(null)
   const poll = useRef(workspace.poll)
-  const { action, now, reading, refresh, working, clear, setToast } = workspace
+  const {
+    action,
+    now,
+    reading,
+    refresh,
+    working,
+    clear,
+    setToast,
+    loadBooking,
+    loadBookings,
+    loadCalendar,
+    loadFriends,
+    loadNotifications,
+    loadSettings,
+    setActive,
+  } = workspace
   const me = state.people.find((person) => person.id === state.viewer)
-  const zone = me?.timezone || 'Asia/Shanghai'
+  const zone = state.timezone
   const target = isFriend(state, targetId) ? targetId : state.viewer
   const navBadges: Partial<Record<Route, { count: number; description: string }>> = {
     bookings: { count: pendingCount(state), description: '待处理' },
     friends: { count: pendingInviteCount(state), description: '待处理邀请' },
-    messages: { count: state.notifications.filter((item) => !item.read).length, description: '未读' },
+    messages: { count: state.counts.unreadMessages, description: '未读' },
   }
   const dismiss = () => setOverlay(null)
 
@@ -136,6 +151,30 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   useEffect(() => {
     poll.current = workspace.poll
   }, [workspace.poll])
+  useEffect(() => {
+    switch (route) {
+      case 'calendar':
+        setActive({ route, owner: target, week: state.week })
+        void loadCalendar(target, state.week)
+        break
+      case 'bookings':
+        setActive({ route })
+        void loadBookings()
+        break
+      case 'friends':
+        setActive({ route })
+        void loadFriends()
+        break
+      case 'messages':
+        setActive({ route })
+        void loadNotifications()
+        break
+      case 'settings':
+        setActive({ route })
+        void loadSettings()
+        break
+    }
+  }, [loadBookings, loadCalendar, loadFriends, loadNotifications, loadSettings, route, setActive, target])
   useEffect(() => {
     if (route === 'settings' || overlay || working || reading) return
     const timer = window.setInterval(() => poll.current(), 30_000)
@@ -155,10 +194,10 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
     dismiss()
     navigate('calendar')
   }
-  function openBooking(id: string) {
-    if (state.bookings.some((booking) => booking.id === id && isParticipant(state, booking)))
-      setOverlay({ type: 'booking', id })
-    else setToast('只能查看自己参与的预约详情。')
+  async function openBooking(id: string) {
+    const booking = await loadBooking(id)
+    if (booking) setOverlay({ type: 'booking', id })
+    else setToast('无法加载这条预约详情。')
   }
   function openActivity(activity: Activity) {
     if (
@@ -166,11 +205,11 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
       activity.bookingId &&
       (activity.owner === state.viewer || activity.requester === state.viewer)
     )
-      openBooking(activity.bookingId)
+      void openBooking(activity.bookingId)
     else setOverlay({ type: 'activity', id: activity.id, calendar: target })
   }
-  function openProposal(proposal: Proposal) {
-    setOverlay({ type: 'proposal', id: proposal.id })
+  async function openProposal(proposal: Proposal) {
+    if (await loadBooking(proposal.booking)) setOverlay({ type: 'proposal', id: proposal.id })
   }
   function openEvent(kind: 'activity' | 'booking', owner?: string, day?: string, time?: string) {
     if (kind === 'booking' && !friendsOf(state).length) {
@@ -185,8 +224,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   function renderOverlay() {
     if (!overlay) return null
     const common = { state, zone, now, action, onClose: dismiss }
-    const findBooking = (id: string) =>
-      state.bookings.find((item) => item.id === id && isParticipant(state, item))
+    const findBooking = (id: string) => state.bookingDetails[id]
     const findActivity = (calendar: string, id: string) =>
       state.calendars[calendar]?.find((item) => item.id === id)
     switch (overlay.type) {
@@ -195,7 +233,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
           <SearchDialog
             {...common}
             onPerson={viewCalendar}
-            onBooking={(booking) => openBooking(booking.id)}
+            onBooking={(booking) => void openBooking(booking.id)}
           />
         )
       case 'availability':
@@ -284,7 +322,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
               {...common}
               proposal={proposal}
               booking={booking}
-              onBack={() => openBooking(booking.id)}
+              onBack={() => void openBooking(booking.id)}
             />
           )
         break
@@ -374,7 +412,11 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
               className="icon-button"
               variant="quiet"
               aria-label="搜索"
-              onClick={() => setOverlay({ type: 'search' })}
+              onClick={() =>
+                void loadBookings().then((result) => {
+                  if (result) setOverlay({ type: 'search' })
+                })
+              }
             >
               <Search size={20} />
             </Button>
@@ -383,7 +425,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
               variant="quiet"
               aria-label="刷新"
               disabled={reading || working}
-              onClick={() => void refresh(state.week)}
+              onClick={() => void refresh()}
             >
               <RefreshCw size={18} />
             </Button>
@@ -402,15 +444,18 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
       <main className="workspace" id="main-content" tabIndex={-1} ref={main} aria-busy={reading || working}>
         {workspace.error && (
           <Notice error>
-            {workspace.error} <Button onClick={() => void refresh(state.week)}>重试</Button>
+            {workspace.error} <Button onClick={() => void refresh()}>重试</Button>
           </Notice>
         )}
-        {route === 'calendar' && (
+        {route === 'calendar' && state.calendarOwner === target && (
           <Calendar
             {...{ state, zone, now, target }}
             busy={reading || working}
             onWeek={(week) => {
-              if (week !== state.week) void refresh(week)
+              if (week !== state.week) {
+                setActive({ route: 'calendar', owner: target, week })
+                void loadCalendar(target, week)
+              }
             }}
             onTarget={setTarget}
             onActivity={openActivity}
@@ -418,20 +463,20 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
               openEvent(target === state.viewer ? 'activity' : 'booking', target, day, time)
             }
             onAvailability={() => setOverlay({ type: 'availability' })}
-            onBooking={(booking) => openBooking(booking.id)}
+            onBooking={(booking) => void openBooking(booking.id)}
           />
         )}
-        {route === 'bookings' && (
+        {route === 'bookings' && workspace.loaded.bookings && (
           <Bookings
             {...{ state, zone, action }}
             view={bookingView}
             setView={setBookingView}
             onCreate={() => openEvent('booking', target)}
-            onOpen={(booking) => openBooking(booking.id)}
-            onProposal={openProposal}
+            onOpen={(booking) => void openBooking(booking.id)}
+            onProposal={(proposal) => void openProposal(proposal)}
           />
         )}
-        {route === 'friends' && (
+        {route === 'friends' && workspace.loaded.friends && (
           <Friends
             {...{ state, action }}
             view={friendView}
@@ -440,14 +485,20 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
             onCalendar={viewCalendar}
           />
         )}
-        {route === 'messages' && <Notifications {...{ state, zone, action }} onBooking={openBooking} />}
-        {route === 'settings' && (
+        {route === 'messages' && workspace.loaded.messages && (
+          <Notifications {...{ state, zone, action }} onBooking={(id) => void openBooking(id)} />
+        )}
+        {route === 'settings' && workspace.loaded.settings && (
           <Settings
             {...{ state, zone, action }}
             tab={settingsTab}
             onTabChange={setSettingsTab}
             onSessionExpired={clear}
           />
+        )}
+        {((route === 'calendar' && state.calendarOwner !== target) ||
+          (route !== 'calendar' && !workspace.loaded[route])) && (
+          <div className="panel loading" role="status">正在加载当前页面…</div>
         )}
       </main>
       {renderOverlay()}

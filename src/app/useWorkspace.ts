@@ -1,9 +1,53 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, readState, request } from '../api/client'
-import type { Snapshot } from '../api/types'
+import {
+  ApiError,
+  readBooking,
+  readBookings,
+  readCalendar,
+  readFriends,
+  readHome,
+  readNotifications,
+  readSettings,
+  request,
+} from '../api/client'
+import type { Home, Person, Snapshot } from '../api/types'
 import { errorMessage, InputError } from '../lib/copy'
+import { weekFor, zonedParts } from '../lib/time'
 
 export type Action = (path: `/api/${string}`, body: object, success?: string, week?: string) => Promise<void>
+export type WorkspaceRoute = 'calendar' | 'bookings' | 'friends' | 'messages' | 'settings'
+
+type ActiveResource = { route: WorkspaceRoute; owner?: string; week?: string }
+
+function mergePeople(current: Person[], incoming: Person[]) {
+  const people = new Map(current.map((person) => [person.id, person]))
+  for (const person of incoming) people.set(person.id, { ...people.get(person.id), ...person })
+  return [...people.values()]
+}
+
+function initialSnapshot(home: Home): Snapshot {
+  const today = zonedParts(home.now, home.viewer.timezone).day
+  return {
+    viewer: home.viewer.id,
+    csrf: home.csrf,
+    now: home.now,
+    timezone: home.viewer.timezone,
+    week: weekFor(today),
+    people: home.members,
+    friendships: home.members
+      .filter((member) => member.id !== home.viewer.id)
+      .map((member) => [home.viewer.id, member.id]),
+    calendars: {},
+    availability: [],
+    bookings: [],
+    bookingDetails: {},
+    proposals: [],
+    invites: [],
+    notifications: [],
+    preferences: {},
+    counts: home.counts,
+  }
+}
 
 export function useWorkspace() {
   const [state, setState] = useState<Snapshot | null | undefined>(undefined)
@@ -11,49 +55,298 @@ export function useWorkspace() {
   const [toast, setToast] = useState('')
   const [working, setWorking] = useState(false)
   const [reading, setReading] = useState(false)
+  const [loaded, setLoaded] = useState<Record<WorkspaceRoute, boolean>>({
+    calendar: false,
+    bookings: false,
+    friends: false,
+    messages: false,
+    settings: false,
+  })
   const snapshot = useRef<Snapshot | null>(null)
+  const active = useRef<ActiveResource>({ route: 'calendar' })
   const busy = useRef(false)
-  const sequence = useRef(0)
+  const sequences = useRef<Record<string, number>>({})
+  const reads = useRef(0)
   const clock = useRef({ instant: Date.now(), sampled: performance.now() })
 
+  const beginRead = (quiet: boolean) => {
+    if (quiet) return
+    reads.current += 1
+    setReading(true)
+  }
+  const endRead = (quiet: boolean) => {
+    if (quiet) return
+    reads.current = Math.max(0, reads.current - 1)
+    if (reads.current === 0) setReading(false)
+  }
+  const nextSequence = (key: string) => {
+    const next = (sequences.current[key] ?? 0) + 1
+    sequences.current[key] = next
+    return next
+  }
+  const currentSequence = (key: string, value: number) => sequences.current[key] === value
+  const invalidateReads = () => {
+    for (const key of Object.keys(sequences.current)) sequences.current[key] += 1
+  }
+
   const clear = useCallback(() => {
-    ++sequence.current
+    invalidateReads()
     snapshot.current = null
+    reads.current = 0
     setState(null)
     setReading(false)
+    setLoaded({ calendar: false, bookings: false, friends: false, messages: false, settings: false })
     setError('')
     setToast('')
   }, [])
 
-  const refresh = useCallback(
-    async (week?: string, quiet = false) => {
-      const id = ++sequence.current
-      if (!quiet) setReading(true)
+  const update = useCallback((change: (current: Snapshot) => Snapshot) => {
+    if (!snapshot.current) return
+    const next = change(snapshot.current)
+    snapshot.current = next
+    setState(next)
+  }, [])
+
+  const failed = useCallback(
+    (failure: unknown, quiet: boolean) => {
+      if (failure instanceof ApiError && failure.status === 401) clear()
+      else if (!quiet) setError(errorMessage(failure))
+    },
+    [clear],
+  )
+
+  const refreshHome = useCallback(
+    async (quiet = false) => {
+      const key = 'home'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
       try {
-        const next = await readState(week)
-        if (id !== sequence.current) return
-        clock.current = { instant: Date.parse(next.now), sampled: performance.now() }
+        const home = await readHome()
+        if (!currentSequence(key, sequence)) return
+        clock.current = { instant: Date.parse(home.now), sampled: performance.now() }
+        const current = snapshot.current
+        const next =
+          current?.viewer === home.viewer.id
+            ? {
+                ...current,
+                csrf: home.csrf,
+                now: home.now,
+                timezone: home.viewer.timezone,
+                week:
+                  current.timezone === home.viewer.timezone
+                    ? current.week
+                    : weekFor(zonedParts(home.now, home.viewer.timezone).day),
+                people: mergePeople(current.people, home.members),
+                friendships: home.members
+                  .filter((member) => member.id !== home.viewer.id)
+                  .map((member) => [home.viewer.id, member.id] as [string, string]),
+                counts: home.counts,
+              }
+            : initialSnapshot(home)
         snapshot.current = next
         setState(next)
         setError('')
         return next
       } catch (failure) {
-        if (id !== sequence.current) return
-        if (failure instanceof ApiError && failure.status === 401) clear()
-        else if (!quiet) setError(errorMessage(failure))
+        if (currentSequence(key, sequence)) failed(failure, quiet)
       } finally {
-        if (id === sequence.current) setReading(false)
+        endRead(quiet)
       }
     },
-    [clear],
+    [failed],
+  )
+
+  const loadCalendar = useCallback(
+    async (owner: string, week?: string, quiet = false) => {
+      const key = 'calendar'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const page = await readCalendar(owner, week)
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({
+          ...current,
+          week: page.week,
+          calendarOwner: page.owner,
+          calendars: { [page.owner]: page.activities },
+          availability: page.availability.map((window) => ({ ...window, owner: page.owner })),
+          nextBooking: page.nextBooking,
+          preferences: page.preferences
+            ? { ...current.preferences, [current.viewer]: page.preferences }
+            : current.preferences,
+        }))
+        setLoaded((current) => ({ ...current, calendar: true }))
+        setError('')
+        return page
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const loadBookings = useCallback(
+    async (quiet = false) => {
+      const key = 'bookings'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const page = await readBookings()
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({ ...current, bookings: page.bookings, proposals: page.proposals }))
+        setLoaded((current) => ({ ...current, bookings: true }))
+        setError('')
+        return page
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const loadBooking = useCallback(
+    async (id: string, quiet = false) => {
+      const key = `booking:${id}`
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const booking = await readBooking(id)
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({
+          ...current,
+          bookingDetails: { ...current.bookingDetails, [booking.id]: booking },
+          proposals: [
+            ...current.proposals.filter(
+              (proposal) => proposal.booking !== booking.id || proposal.status !== 'pending',
+            ),
+            ...(booking.proposal ? [booking.proposal] : []),
+          ],
+        }))
+        setError('')
+        return booking
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const loadFriends = useCallback(
+    async (quiet = false) => {
+      const key = 'friends'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const page = await readFriends()
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({
+          ...current,
+          people: mergePeople(current.people, [...page.friends, ...page.people]),
+          invites: page.invitations,
+        }))
+        setLoaded((current) => ({ ...current, friends: true }))
+        setError('')
+        return page
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const loadNotifications = useCallback(
+    async (quiet = false) => {
+      const key = 'notifications'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const notifications = await readNotifications()
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({ ...current, notifications }))
+        setLoaded((current) => ({ ...current, messages: true }))
+        setError('')
+        return notifications
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const loadSettings = useCallback(
+    async (quiet = false) => {
+      const key = 'settings'
+      const sequence = nextSequence(key)
+      beginRead(quiet)
+      try {
+        const settings = await readSettings()
+        if (!currentSequence(key, sequence)) return
+        update((current) => ({
+          ...current,
+          people: mergePeople(current.people, [settings.person]),
+          preferences: { ...current.preferences, [current.viewer]: settings.preferences },
+        }))
+        setLoaded((current) => ({ ...current, settings: true }))
+        setError('')
+        return settings
+      } catch (failure) {
+        if (currentSequence(key, sequence)) failed(failure, quiet)
+      } finally {
+        endRead(quiet)
+      }
+    },
+    [failed, update],
+  )
+
+  const setActive = useCallback((resource: ActiveResource) => {
+    active.current = resource
+  }, [])
+
+  const refreshActive = useCallback(
+    async (quiet = false) => {
+      const resource = active.current
+      switch (resource.route) {
+        case 'calendar':
+          if (resource.owner) return loadCalendar(resource.owner, resource.week, quiet)
+          return
+        case 'bookings':
+          return loadBookings(quiet)
+        case 'friends':
+          return loadFriends(quiet)
+        case 'messages':
+          return loadNotifications(quiet)
+        case 'settings':
+          return loadSettings(quiet)
+      }
+    },
+    [loadBookings, loadCalendar, loadFriends, loadNotifications, loadSettings],
+  )
+
+  const refresh = useCallback(
+    async (week?: string, quiet = false) => {
+      if (week && active.current.route === 'calendar') active.current.week = week
+      const results = await Promise.all([refreshHome(quiet), refreshActive(quiet)])
+      return results[0]
+    },
+    [refreshActive, refreshHome],
   )
 
   useEffect(() => {
-    void refresh()
+    void refreshHome()
     return () => {
-      ++sequence.current
+      invalidateReads()
     }
-  }, [refresh])
+  }, [refreshHome])
 
   useEffect(() => {
     if (!toast) return
@@ -62,20 +355,18 @@ export function useWorkspace() {
   }, [toast])
 
   const action: Action = async (path, body, success, week) => {
-    const activeSession = snapshot.current
-    if (busy.current || !activeSession) throw new InputError('请等待当前操作完成。')
+    const session = snapshot.current
+    if (busy.current || !session) throw new InputError('请等待当前操作完成。')
     busy.current = true
-    ++sequence.current
-    setReading(false)
     setWorking(true)
     try {
-      await request(path, body, activeSession.csrf)
-      if (snapshot.current?.viewer !== activeSession.viewer) return
+      await request(path, body, session.csrf)
+      if (snapshot.current?.viewer !== session.viewer) return
       if (path === '/api/auth/logout') clear()
       else {
-        const next = await refresh(week ?? snapshot.current.week)
-        if (next && success) setToast(success)
-        else if (!next && snapshot.current) setToast('操作已完成。日程暂未更新，请刷新。')
+        if (week && active.current.route === 'calendar') active.current.week = week
+        await Promise.all([refreshHome(true), refreshActive()])
+        if (success) setToast(success)
       }
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) clear()
@@ -88,11 +379,11 @@ export function useWorkspace() {
 
   async function authenticate(path: `/api/auth/${string}`, body: object) {
     await request(path, body)
-    if (!(await refresh())) throw new InputError('登录会话未能建立，请检查连接与浏览器 Cookie 设置。')
+    if (!(await refreshHome())) throw new InputError('登录会话未能建立，请检查连接与浏览器 Cookie 设置。')
   }
 
   const poll = () => {
-    if (snapshot.current && !busy.current && !document.hidden) void refresh(snapshot.current.week, true)
+    if (snapshot.current && !busy.current && !document.hidden) void refresh(undefined, true)
   }
 
   return {
@@ -102,7 +393,16 @@ export function useWorkspace() {
     setToast,
     working,
     reading,
+    loaded,
     refresh,
+    refreshHome,
+    loadCalendar,
+    loadBookings,
+    loadBooking,
+    loadFriends,
+    loadNotifications,
+    loadSettings,
+    setActive,
     authenticate,
     action,
     poll,

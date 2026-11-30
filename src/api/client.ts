@@ -1,4 +1,12 @@
-import type { Snapshot } from './types'
+import type {
+  Booking,
+  BookingsPage,
+  CalendarPage,
+  FriendsPage,
+  Home,
+  Notice,
+  SettingsPage,
+} from './types'
 
 export class ApiError extends Error {
   constructor(
@@ -35,5 +43,17 @@ export async function request<T>(path: `/api/${string}`, body?: object, csrf?: s
   return result as T
 }
 
-export const readState = (week?: string) =>
-  request<Snapshot>(week ? `/api/state?week=${encodeURIComponent(week)}` : '/api/state')
+export const readHome = () => request<Home>('/api/home')
+
+export const readCalendar = (owner: string, week?: string) =>
+  request<CalendarPage>(
+    week
+      ? `/api/calendars/${encodeURIComponent(owner)}?week=${encodeURIComponent(week)}`
+      : `/api/calendars/${encodeURIComponent(owner)}`,
+  )
+
+export const readBookings = () => request<BookingsPage>('/api/bookings')
+export const readBooking = (id: string) => request<Booking>(`/api/bookings/${encodeURIComponent(id)}`)
+export const readFriends = () => request<FriendsPage>('/api/friends')
+export const readNotifications = () => request<Notice[]>('/api/notifications')
+export const readSettings = () => request<SettingsPage>('/api/settings')

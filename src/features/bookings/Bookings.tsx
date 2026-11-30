@@ -1,6 +1,6 @@
 import { ArrowRight, Clock3, MapPin, Plus } from 'lucide-react'
 import { useState } from 'react'
-import type { Booking, Proposal, Snapshot } from '../../api/types'
+import type { BookingSummary, Proposal, Snapshot } from '../../api/types'
 import type { Action } from '../../app/useWorkspace'
 import { Avatar, Badge, Button, Choices, Empty, PageHeading, Panel, Status } from '../../components/ui'
 import { statusLabels } from '../../lib/copy'
@@ -32,7 +32,7 @@ export function Bookings({
   setView: (value: BookingView) => void
   action: Action
   onCreate: () => void
-  onOpen: (booking: Booking) => void
+  onOpen: (booking: BookingSummary) => void
   onProposal: (proposal: Proposal) => void
 }) {
   const [filter, setFilter] = useState('all')

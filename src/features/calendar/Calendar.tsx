@@ -10,7 +10,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Activity, Booking, Snapshot } from '../../api/types'
+import type { Activity, BookingSummary, Snapshot } from '../../api/types'
 import {
   Avatar,
   Badge,
@@ -46,7 +46,7 @@ type CalendarProps = {
   onActivity: (activity: Activity) => void
   onSlot: (day?: string, time?: string) => void
   onAvailability: () => void
-  onBooking: (booking: Booking) => void
+  onBooking: (booking: BookingSummary) => void
 }
 
 const hours = Array.from({ length: 24 }, (_, hour) => hour)
@@ -313,9 +313,7 @@ export function Calendar({
   const heading = self ? '我的日程' : `${nameOf(state, target)}的日历`
   const activities = state.calendars[target] ?? []
   const friends = friendsOf(state)
-  const upcoming = state.bookings
-    .filter((booking) => booking.status === 'confirmed' && Date.parse(booking.start) > now)
-    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+  const upcoming = state.nextBooking
   return (
     <>
       <PageHeading
@@ -440,11 +438,11 @@ export function Calendar({
           {self && (
             <Panel className="rail-panel">
               <PanelBar aside={<Clock3 size={16} aria-hidden="true" />}>下一次见面</PanelBar>
-              {upcoming[0] ? (
-                <button className="rail-row rail-booking" onClick={() => onBooking(upcoming[0])}>
+              {upcoming ? (
+                <button className="rail-row rail-booking" onClick={() => onBooking(upcoming)}>
                   <span>
-                    <strong>{upcoming[0].title}</strong>
-                    <small>{rangeLabel(upcoming[0], zone, true)}</small>
+                    <strong>{upcoming.title}</strong>
+                    <small>{rangeLabel(upcoming, zone, true)}</small>
                   </span>
                   <ChevronRight size={15} aria-hidden="true" />
                 </button>
