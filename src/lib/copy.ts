@@ -1,4 +1,7 @@
 import { ApiError } from '../api/client'
+import { maxPasswordBytes, minRegistrationPasswordLength } from './forms'
+
+export const invalidPasswordMessage = `密码至少 ${minRegistrationPasswordLength} 个字符，且不能超过 ${maxPasswordBytes} 字节。`
 
 export const zones = [
   ['Asia/Shanghai', '中国 · 上海'],
@@ -31,13 +34,20 @@ const errorLabels: Record<string, string> = {
   invalid_response: '服务暂时无法响应，请稍后重试。',
   csrf_failed: '页面会话已更新，请刷新后重新提交。',
   invalid_credentials: '邮箱或密码不正确，请检查后重试。',
+  oauth_cancelled: '已取消第三方登录。',
+  oauth_email_unverified: '第三方账号没有提供已验证邮箱，无法用于登录。',
+  oauth_email_verification_required: 'Google 无法确认你目前拥有这个邮箱，请改用邮箱验证码登录或注册。',
+  oauth_failed: '第三方登录验证失败，请重新发起登录。',
+  oauth_identity_conflict: '这个 DateMe 账号已绑定该登录服务的另一个身份。',
+  oauth_registration_expired: '注册验证已过期，请返回并重新使用第三方账号继续。',
+  oauth_unavailable: '第三方登录服务暂时不可用，请稍后重试或使用邮箱登录。',
   invalid_code: '验证码无效或已过期，请检查邮箱或重新获取。',
   code_invalid: '验证码无效或已过期，请重新获取。',
   account_exists: '这个邮箱已注册，可以直接登录。',
   invalid_name: '请检查昵称是否为空或过长。',
   user_not_found: '没有找到使用这个邮箱注册的好友。',
   invalid_email: '请输入有效的邮箱地址。',
-  invalid_password: '密码至少 10 个字符，且不能超过 256 字节。',
+  invalid_password: invalidPasswordMessage,
   rate_limited: '操作过于频繁，请稍后重试。',
   invalid_request: '请检查填写的内容后再试。',
   invalid_text: '请检查填写的内容长度。',
@@ -75,5 +85,6 @@ export class InputError extends Error {}
 
 export function errorMessage(error: unknown) {
   if (error instanceof InputError) return error.message
-  return errorLabels[error instanceof ApiError ? error.code : ''] || '暂时无法完成这项操作，请刷新后再试。'
+  if (error instanceof ApiError && Object.hasOwn(errorLabels, error.code)) return errorLabels[error.code]
+  return '暂时无法完成这项操作，请刷新后再试。'
 }

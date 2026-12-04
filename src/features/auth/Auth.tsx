@@ -1,12 +1,38 @@
-import { ArrowRight, CalendarDays, Eye, EyeOff, Heart, LockKeyhole, Mail, UsersRound } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
-import { request } from '../../api/client'
-import { Brand, Button, Choices, Field, Form, Notice, Panel } from '../../components/ui'
-import { fieldValue } from '../../lib/forms'
-import { errorMessage, InputError } from '../../lib/copy'
+import { CalendarDays, Eye, EyeOff, Heart, KeyRound, LockKeyhole, Mail, UsersRound } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { ApiError, request } from '../../api/client'
+import { Brand, Button, Field, Form, Notice, Panel } from '../../components/ui'
+import { fieldValue, maxPasswordBytes, minRegistrationPasswordLength } from '../../lib/forms'
+import { errorMessage, InputError, invalidPasswordMessage } from '../../lib/copy'
 
-type Mode = 'password' | 'code' | 'register'
+type Mode = 'password' | 'code' | 'register' | 'oidc-register'
 type Challenge = { id: string; email: string; retryAt: number }
+type OIDCMethod = { name: string; start: string }
+
+function removeAuthParam(key: string) {
+  const url = new URL(location.href)
+  url.searchParams.delete(key)
+  history.replaceState(history.state, '', url)
+}
+
+function PasswordInput(props: ComponentProps<'input'>) {
+  const [visible, setVisible] = useState(false)
+  const Icon = visible ? EyeOff : Eye
+
+  return (
+    <div className="password-input">
+      <input {...props} type={visible ? 'text' : 'password'} />
+      <Button
+        className="password-toggle"
+        variant="quiet"
+        aria-label={visible ? '隐藏密码' : '显示密码'}
+        onClick={() => setVisible((current) => !current)}
+      >
+        <Icon size={16} aria-hidden="true" />
+      </Button>
+    </div>
+  )
+}
 
 export function Auth({
   authenticate,
@@ -17,15 +43,21 @@ export function Auth({
   connectionError: string
   retry: () => void
 }) {
-  const [mode, setMode] = useState<Mode>('password')
+  const [mode, setMode] = useState<Mode>(() =>
+    new URLSearchParams(location.search).get('auth_step') === 'oidc_registration' ? 'oidc-register' : 'password',
+  )
   const [email, setEmail] = useState('')
-  const [visible, setVisible] = useState(false)
   const [code, setCode] = useState('')
   const [challenges, setChallenges] = useState<Partial<Record<'login' | 'register', Challenge>>>({})
   const [clock, setClock] = useState(Date.now)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [oidc, setOIDC] = useState<OIDCMethod | null>(null)
+  const [oidcEmail, setOIDCEmail] = useState('')
   const emailInput = useRef<HTMLInputElement>(null)
+  const oidcRegistration = mode === 'oidc-register'
+  const registering = mode === 'register' || oidcRegistration
+  const requiresCode = mode === 'code' || mode === 'register'
   const purpose = mode === 'register' ? 'register' : 'login'
   const normalizedEmail = email.trim().toLowerCase()
   const challenge = challenges[purpose]?.email === normalizedEmail ? challenges[purpose] : undefined
@@ -37,10 +69,45 @@ export function Auth({
     return () => window.clearInterval(timer)
   }, [seconds > 0])
 
+  useEffect(() => {
+    let active = true
+    void request<{ oidc: OIDCMethod | null }>('/api/auth/methods')
+      .then((result) => {
+        if (active) setOIDC(result.oidc)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const search = new URLSearchParams(location.search)
+    const oauthError = search.get('auth_error')
+    if (!oauthError) return
+    setError(errorMessage(new ApiError(oauthError, 400)))
+    removeAuthParam('auth_error')
+  }, [])
+
+  useEffect(() => {
+    if (!oidcRegistration) return
+    let active = true
+    void request<{ email: string }>('/api/auth/oidc/register')
+      .then(({ email }) => {
+        if (active) setOIDCEmail(email)
+      })
+      .catch((failure) => {
+        if (active) setError(errorMessage(failure))
+      })
+    return () => {
+      active = false
+    }
+  }, [oidcRegistration])
+
   function switchMode(next: Mode) {
+    if (oidcRegistration) removeAuthParam('auth_step')
     setMode(next)
     setCode('')
-    setVisible(false)
     setError('')
     setClock(Date.now())
   }
@@ -76,18 +143,24 @@ export function Auth({
   function submit(data: FormData) {
     void run(async () => {
       const password = fieldValue(data, 'password')
+      const name = fieldValue(data, 'name').trim()
       if (
-        mode === 'register' &&
-        (Array.from(password).length < 10 || new TextEncoder().encode(password).length > 256)
+        registering &&
+        (Array.from(password).length < minRegistrationPasswordLength ||
+          new TextEncoder().encode(password).length > maxPasswordBytes)
       ) {
-        throw new InputError('密码至少 10 个字符，且不能超过 256 字节。')
+        throw new InputError(invalidPasswordMessage)
+      }
+      if (registering && !name) throw new InputError('请填写昵称。')
+      if (oidcRegistration) {
+        await authenticate('/api/auth/oidc/register', { name, password })
+        removeAuthParam('auth_step')
+        return
       }
       if (mode === 'password') return authenticate('/api/auth/password', { email: normalizedEmail, password })
       if (!challenge) throw new InputError('请先获取这个邮箱对应的验证码。')
       const verification = { email: normalizedEmail, challenge: challenge.id, code }
       if (mode === 'code') return authenticate('/api/auth/verify', verification)
-      const name = fieldValue(data, 'name').trim()
-      if (!name) throw new InputError('请填写昵称。')
       return authenticate('/api/auth/register', { ...verification, name, password })
     })
   }
@@ -151,24 +224,10 @@ export function Auth({
         <Panel className="auth-panel">
           <div className="auth-panel-title">
             <Mail size={20} aria-hidden="true" />
-            <h2>{mode === 'register' ? '注册 DateMe' : '登录 DateMe'}</h2>
+            <h2>{oidcRegistration ? '完成注册' : registering ? '注册 DateMe' : '登录 DateMe'}</h2>
           </div>
-          <p className="muted">
-            {mode === 'register' ? '用邮箱创建账号，开始安排和朋友见面的时间。' : '登录后查看日程与预约。'}
-          </p>
-          {mode !== 'register' && (
-            <Choices<Mode>
-              label="登录方式"
-              options={[
-                ['password', '邮箱密码'],
-                ['code', '邮箱验证码'],
-              ]}
-              value={mode}
-              onChange={(next) => {
-                if (!busy) switchMode(next)
-              }}
-            />
-          )}
+          {oidcRegistration && oidcEmail && <p className="muted">邮箱已验证。请设置昵称和 DateMe 密码。</p>}
+          {oidcRegistration && !oidcEmail && !error && <p role="status">正在确认已验证的邮箱…</p>}
           {connectionError && (
             <Notice error>
               {connectionError}{' '}
@@ -177,13 +236,31 @@ export function Auth({
               </Button>
             </Notice>
           )}
-          <Form onSubmit={submit} busy={busy} error={error}>
-            {mode === 'register' && (
+          {!oidcRegistration && oidc && (
+            <>
+              <Button
+                className="oauth-button"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true)
+                  location.assign(oidc.start)
+                }}
+              >
+                <KeyRound size={17} aria-hidden="true" />
+                使用 {oidc.name} {registering ? '注册' : '登录或注册'}
+              </Button>
+              <div className="auth-divider" aria-hidden="true">
+                <span>或</span>
+              </div>
+            </>
+          )}
+          <Form onSubmit={submit} busy={busy || (oidcRegistration && !oidcEmail)} error={error}>
+            {registering && (
               <Field label="昵称">
                 <input name="name" autoComplete="nickname" maxLength={40} required />
               </Field>
             )}
-            <Field label="邮箱">
+            <Field label={oidcRegistration ? '已验证邮箱' : '邮箱'}>
               <input
                 ref={emailInput}
                 type="email"
@@ -191,7 +268,8 @@ export function Auth({
                 autoComplete="email"
                 maxLength={254}
                 placeholder="you@example.com"
-                value={email}
+                value={oidcRegistration ? oidcEmail : email}
+                readOnly={oidcRegistration}
                 onChange={(event) => {
                   setEmail(event.target.value)
                   setCode('')
@@ -201,23 +279,19 @@ export function Auth({
               />
             </Field>
             {mode !== 'code' && (
-              <>
-                <Field label="密码" hint={mode === 'register' ? '至少 10 个字符。' : undefined}>
-                  <input
-                    key={mode}
-                    name="password"
-                    type={visible ? 'text' : 'password'}
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    required
-                  />
-                </Field>
-                <Button className="password-toggle" variant="quiet" onClick={() => setVisible(!visible)}>
-                  {visible ? <EyeOff size={16} /> : <Eye size={16} />}
-                  {visible ? '隐藏密码' : '显示密码'}
-                </Button>
-              </>
+              <Field
+                label="密码"
+                hint={registering ? `至少 ${minRegistrationPasswordLength} 个字符。` : undefined}
+              >
+                <PasswordInput
+                  key={mode}
+                  name="password"
+                  autoComplete={registering ? 'new-password' : 'current-password'}
+                  required
+                />
+              </Field>
             )}
-            {mode !== 'password' && (
+            {requiresCode && (
               <>
                 <div className="code-row">
                   <Field label="邮箱验证码">
@@ -244,18 +318,27 @@ export function Auth({
               </>
             )}
             <Button variant="primary" className="auth-submit" type="submit">
-              {busy ? '处理中…' : mode === 'register' ? '创建账号' : '登录'}{' '}
-              <ArrowRight size={17} aria-hidden="true" />
+              {busy ? '处理中…' : registering ? '创建账号' : '登录'}
             </Button>
           </Form>
           <div className="auth-switch">
-            <span>{mode === 'register' ? '已有账号？' : '还没有账号？'}</span>
+            {registering ? (
+              <span>已有账号？</span>
+            ) : (
+              <Button
+                variant="quiet"
+                disabled={busy}
+                onClick={() => switchMode(mode === 'password' ? 'code' : 'password')}
+              >
+                {mode === 'password' ? '使用验证码登录' : '使用密码登录'}
+              </Button>
+            )}
             <Button
               variant="quiet"
               disabled={busy}
-              onClick={() => switchMode(mode === 'register' ? 'password' : 'register')}
+              onClick={() => switchMode(registering ? 'password' : 'register')}
             >
-              {mode === 'register' ? '返回登录' : '注册账号'}
+              {registering ? '返回登录' : '注册账号'}
             </Button>
           </div>
         </Panel>

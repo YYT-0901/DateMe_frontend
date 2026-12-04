@@ -146,30 +146,62 @@
 .auth-panel-title h2 {
   font-size: 1.2rem;
 }
-.auth-panel .choices {
-  background: var(--surface-muted);
-  padding: var(--space-1);
+.oauth-button {
+  width: 100%;
+  min-height: 44px;
+  justify-content: center;
 }
-.auth-panel .choices .button {
-  flex: 1;
+.auth-divider {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 750;
 }
-.password-toggle {
-  justify-self: end;
-  min-height: 32px;
-  margin-top: calc(-1 * var(--space-3));
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  height: 1px;
+  background: var(--divider);
+}
+.password-input {
+  --password-toggle-width: 44px;
+  position: relative;
+}
+.field .password-input input {
+  padding-inline-end: calc(var(--password-toggle-width) + 1px);
+}
+.password-input input::-ms-reveal {
+  display: none;
+}
+.password-toggle.button {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  width: var(--password-toggle-width);
+  min-height: 0;
+  padding: 0;
+}
+.password-toggle:focus-visible {
+  outline-offset: -3px;
 }
 .auth-submit {
   width: 100%;
   min-height: 46px;
-  justify-content: space-between;
 }
 .auth-switch {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
   padding-top: var(--space-2);
   border-top: 1px solid var(--divider);
+}
+.auth-switch > :last-child {
+  margin-inline-start: auto;
 }
 
 @media (max-width: 780px) {
