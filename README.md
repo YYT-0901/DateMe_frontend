@@ -1,8 +1,11 @@
 # DateMe frontend
 
-The browser application uses React, TypeScript, and Vite. Simplified Chinese is
-the UI language. Shared CSS tokens provide the slate, cream, coral, and amber
-palette, beveled surfaces, and pixel typography inspired by the
+The browser application uses React, TypeScript, and Vite. It supports Simplified
+Chinese (`zh-CN`, default) and English (`en`), with a language switch button in
+the top bar (both before and after sign-in) and a language selector under
+Preferences. Language preference is stored in browser `localStorage` and sent
+via the `X-DateMe-Language` header. Shared CSS tokens provide the slate, cream,
+coral, and amber palette, beveled surfaces, and pixel typography inspired by the
 [visual reference](https://poke-ex.lozumi.com/).
 
 ## Development

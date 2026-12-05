@@ -15,13 +15,17 @@ import {
 } from '../../components/ui'
 import { fieldValue } from '../../lib/forms'
 import { useOperation } from '../../components/useOperation'
-import { zones } from '../../lib/copy'
+import { zonesFor } from '../../lib/copy'
+import { normalizeLocale, useI18n } from '../../lib/i18n'
 import { person } from '../../lib/snapshot'
 import { AISettings } from './AISettings'
 
 function General({ state, zone, action }: { state: Snapshot; zone: string; action: Action }) {
+  const { locale, t, setLocale } = useI18n()
   const prefs = state.preferences[state.viewer]
   const operation = useOperation()
+  const zones = zonesFor(locale)
+
   return (
     <Form
       id="settings-form"
@@ -40,7 +44,7 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
                 end: fieldValue(data, 'defaultEnd'),
               },
             },
-            '偏好已保存。',
+            t.settings.savedToast,
             fieldValue(data, 'timezone') !== zone ? '' : undefined,
           ),
         )
@@ -49,7 +53,7 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
       <section className="form-group settings-block">
         <h3 className="with-icon">
           <Clock3 size={19} aria-hidden="true" />
-          默认预约时间
+          {t.settings.defaultHoursTitle}
         </h3>
         <HoursFields
           prefix="default"
@@ -58,11 +62,11 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
         />
         <label className="checkbox">
           <input type="checkbox" name="defaultClosed" defaultChecked={!prefs?.defaultAvailability.enabled} />
-          不开放预约时间
+          {t.settings.pauseDefaultCheck}
         </label>
-        <p className="muted">暂停开放后仍可编辑并保存时间。当天设置优先。</p>
+        <p className="muted">{t.settings.pauseDefaultHint}</p>
       </section>
-      <Field label="所在地区与时区" hint="切换展示时区不会改变已保存的实际时间。">
+      <Field label={t.settings.timezoneLabel} hint={t.settings.timezoneHint}>
         <select name="timezone" defaultValue={zone}>
           {zones.map(([id, name]) => (
             <option key={id} value={id}>
@@ -71,11 +75,20 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
           ))}
         </select>
       </Field>
-      <Field label="界面语言">
-        <input value="简体中文" disabled readOnly />
+      <Field label={t.language.label} hint={t.language.hint}>
+        <select
+          value={locale}
+          onChange={(event) => {
+            const next = normalizeLocale(event.target.value)
+            if (next) setLocale(next)
+          }}
+        >
+          <option value="zh-CN">{t.language.zhLabel}</option>
+          <option value="en">{t.language.enLabel}</option>
+        </select>
       </Field>
-      <section className="form-group settings-block" role="group" aria-label="新活动的默认可见性">
-        <h3>新活动的默认可见性</h3>
+      <section className="form-group settings-block" role="group" aria-label={t.settings.defaultVisibilityLabel}>
+        <h3>{t.settings.defaultVisibilityLabel}</h3>
         <label className="checkbox">
           <input
             type="radio"
@@ -83,7 +96,7 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
             value="private"
             defaultChecked={prefs?.visibility !== 'public-name'}
           />
-          好友只看忙闲
+          {t.settings.visibilityPrivate}
         </label>
         <label className="checkbox">
           <input
@@ -92,12 +105,12 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
             value="public-name"
             defaultChecked={prefs?.visibility === 'public-name'}
           />
-          向好友公开名称，详情另行授权
+          {t.settings.visibilityPublicName}
         </label>
       </section>
       <div className="actions">
         <Button type="submit" variant="primary">
-          保存偏好
+          {t.settings.saveBtn}
         </Button>
       </div>
     </Form>
@@ -121,16 +134,17 @@ export function Settings({
   onTabChange: (tab: SettingsTab) => void
   onSessionExpired: () => void
 }) {
+  const { t } = useI18n()
   const operation = useOperation()
   const me = person(state, state.viewer)
   return (
     <>
-      <PageHeading title="偏好设置" description="管理开放时间、日程可见性、账号和 AI 接入。" />
+      <PageHeading title={t.settings.title} description={t.settings.description} />
       <div className="settings-layout">
         <Panel className="settings-nav">
-          <PanelBar>设置分类</PanelBar>
+          <PanelBar>{t.settings.navTitle}</PanelBar>
           <Choices
-            label="设置分类"
+            label={t.settings.navTitle}
             value={tab}
             onChange={onTabChange}
             options={[
@@ -138,28 +152,28 @@ export function Settings({
                 'account',
                 <>
                   <UserRound size={18} aria-hidden="true" />
-                  账号与登录
+                  {t.settings.tabAccount}
                 </>,
               ],
               [
                 'general',
                 <>
                   <SlidersHorizontal size={18} aria-hidden="true" />
-                  日程与可见性
+                  {t.settings.tabGeneral}
                 </>,
               ],
               [
                 'notifications',
                 <>
                   <Bell size={18} aria-hidden="true" />
-                  通知方式
+                  {t.settings.tabNotifications}
                 </>,
               ],
               [
                 'ai',
                 <>
                   <KeyRound size={18} aria-hidden="true" />
-                  AI 接入
+                  {t.settings.tabAI}
                 </>,
               ],
             ]}
@@ -168,7 +182,7 @@ export function Settings({
         <Panel className="settings-content">
           {tab === 'general' && (
             <>
-              <PanelBar>日程与可见性</PanelBar>
+              <PanelBar>{t.settings.tabGeneral}</PanelBar>
               <div className="panel-content">
                 <General {...{ state, zone, action }} />
               </div>
@@ -176,30 +190,30 @@ export function Settings({
           )}
           {tab === 'notifications' && (
             <>
-              <PanelBar>通知方式</PanelBar>
+              <PanelBar>{t.settings.tabNotifications}</PanelBar>
               <div className="panel-content">
-                <p>预约提交、处理与变更会通知双方。</p>
+                <p>{t.settings.notificationsIntro}</p>
                 <div className="setting-line">
                   <Bell size={20} aria-hidden="true" />
-                  <strong>站内消息</strong>
-                  <Badge tone="green">保持开启</Badge>
+                  <strong>{t.settings.inAppMessages}</strong>
+                  <Badge tone="green">{t.settings.alwaysOn}</Badge>
                 </div>
                 <div className="setting-line">
                   <Mail size={20} aria-hidden="true" />
-                  <strong>预约邮件通知</strong>
-                  <Badge tone="green">保持开启</Badge>
+                  <strong>{t.settings.bookingEmails}</strong>
+                  <Badge tone="green">{t.settings.alwaysOn}</Badge>
                 </div>
-                <Notice>邮件发送异常时，可在消息页重新加入发送队列。</Notice>
+                <Notice>{t.settings.mailFailureNotice}</Notice>
               </div>
             </>
           )}
           {tab === 'account' && (
             <>
-              <PanelBar>账号与登录</PanelBar>
+              <PanelBar>{t.settings.tabAccount}</PanelBar>
               <div className="panel-content">
                 <h3>{me?.name}</h3>
                 <p>{me?.email}</p>
-                <Notice>邮箱密码和邮箱验证码均可登录同一个账号。</Notice>
+                <Notice>{t.settings.loginMethodsNotice}</Notice>
                 {operation.error && <Notice error>{operation.error}</Notice>}
                 <Button
                   variant="danger"
@@ -207,14 +221,14 @@ export function Settings({
                   onClick={() => void operation.run(() => action('/api/auth/logout', {}))}
                 >
                   <LogOut size={17} aria-hidden="true" />
-                  退出登录
+                  {t.settings.signOut}
                 </Button>
               </div>
             </>
           )}
           {tab === 'ai' && (
             <>
-              <PanelBar>AI 接入</PanelBar>
+              <PanelBar>{t.settings.tabAI}</PanelBar>
               <div className="panel-content">
                 <AISettings csrf={state.csrf} zone={zone} onSessionExpired={onSessionExpired} />
               </div>

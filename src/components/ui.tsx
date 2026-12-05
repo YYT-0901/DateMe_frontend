@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { CalendarDays, X } from 'lucide-react'
+import { CalendarDays, Languages, X } from 'lucide-react'
 import {
   cloneElement,
   useId,
@@ -9,7 +9,8 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react'
-import { statusLabels } from '../lib/copy'
+import { statusLabel } from '../lib/copy'
+import { useI18n } from '../lib/i18n'
 
 export function Brand() {
   return (
@@ -76,7 +77,31 @@ export function Badge({
   return <span className={`badge badge--${tone}`}>{children}</span>
 }
 
+export function LanguageToggle({
+  onToggle,
+  disabled,
+}: {
+  onToggle: () => void
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <Button
+      className="language-button"
+      variant="quiet"
+      disabled={disabled}
+      aria-label={t.language.switchAria}
+      title={t.language.switchTitle}
+      onClick={onToggle}
+    >
+      <Languages size={17} aria-hidden="true" />
+      <span>{t.language.switchButton}</span>
+    </Button>
+  )
+}
+
 export function Status({ status }: { status: string }) {
+  const { locale } = useI18n()
   const tone =
     status === 'pending'
       ? 'amber'
@@ -85,7 +110,7 @@ export function Status({ status }: { status: string }) {
         : status === 'rejected'
           ? 'red'
           : 'neutral'
-  return <Badge tone={tone}>{statusLabels[status] || status}</Badge>
+  return <Badge tone={tone}>{statusLabel(status, locale)}</Badge>
 }
 
 export function Avatar({ name }: { name: string }) {
@@ -173,6 +198,7 @@ export function Modal({
   onClose: () => void
   busy?: boolean
 }) {
+  const { t } = useI18n()
   const opener = useRef<HTMLElement | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   return (
@@ -206,7 +232,7 @@ export function Modal({
               <Dialog.Description>{description}</Dialog.Description>
             </div>
             <Dialog.Close asChild>
-              <Button className="icon-button" aria-label="关闭" disabled={busy}>
+              <Button className="icon-button" aria-label={t.app.close} disabled={busy}>
                 <X size={19} aria-hidden="true" />
               </Button>
             </Dialog.Close>

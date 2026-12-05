@@ -12,6 +12,7 @@ import {
 } from '../api/client'
 import type { Home, Person, Snapshot } from '../api/types'
 import { errorMessage, InputError } from '../lib/copy'
+import { messagesFor } from '../lib/i18n'
 import { weekFor, zonedParts } from '../lib/time'
 
 export type Action = (path: `/api/${string}`, body: object, success?: string, week?: string) => Promise<void>
@@ -356,7 +357,7 @@ export function useWorkspace() {
 
   const action: Action = async (path, body, success, week) => {
     const session = snapshot.current
-    if (busy.current || !session) throw new InputError('请等待当前操作完成。')
+    if (busy.current || !session) throw new InputError(messagesFor().app.waitForCurrentAction)
     busy.current = true
     setWorking(true)
     try {
@@ -379,7 +380,7 @@ export function useWorkspace() {
 
   async function authenticate(path: `/api/auth/${string}`, body: object) {
     await request(path, body)
-    if (!(await refreshHome())) throw new InputError('登录会话未能建立，请检查连接与浏览器 Cookie 设置。')
+    if (!(await refreshHome())) throw new InputError(messagesFor().app.sessionFailed)
   }
 
   const poll = () => {

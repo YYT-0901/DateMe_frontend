@@ -7,6 +7,7 @@ import type {
   Notice,
   SettingsPage,
 } from './types'
+import { getActiveLocale } from '../lib/i18n'
 
 export class ApiError extends Error {
   constructor(
@@ -18,7 +19,10 @@ export class ApiError extends Error {
 }
 
 export async function request<T>(path: `/api/${string}`, body?: object, csrf?: string, timeout = 20_000): Promise<T> {
-  const headers = new Headers({ Accept: 'application/json' })
+  const headers = new Headers({
+    Accept: 'application/json',
+    'X-DateMe-Language': getActiveLocale(),
+  })
   if (body !== undefined) {
     headers.set('Content-Type', 'application/json')
     if (csrf) headers.set('X-CSRF-Token', csrf)

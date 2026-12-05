@@ -22,14 +22,17 @@ import {
   Panel,
   PanelBar,
 } from '../../components/ui'
+import { useI18n } from '../../lib/i18n'
 import { availableFor, friendsOf, nameOf } from '../../lib/snapshot'
 import {
   addDays,
   dayLabel,
   localInstant,
+  miniWeekdaysFor,
+  monthYearLabel,
   pad,
   rangeLabel,
-  weekdays,
+  weekdaysFor,
   weekFor,
   zoneLabel,
   zonedParts,
@@ -76,12 +79,15 @@ function placeEvents(entries: ReturnType<typeof eventsFor>) {
 }
 
 function EventStatus({ activity }: { activity: Activity }) {
+  const { t } = useI18n()
   return activity.readable ? (
-    <Badge tone={activity.bookingId ? 'blue' : 'green'}>{activity.bookingId ? '已确认' : '自建'}</Badge>
+    <Badge tone={activity.bookingId ? 'blue' : 'green'}>
+      {activity.bookingId ? t.calendar.statusConfirmed : t.calendar.statusPersonal}
+    </Badge>
   ) : (
     <Badge>
       <LockKeyhole size={12} aria-hidden="true" />
-      忙碌
+      {t.calendar.statusBusy}
     </Badge>
   )
 }
@@ -99,6 +105,8 @@ function WeekGrid({
   days: string[]
   activities: Activity[]
 }) {
+  const { locale, t } = useI18n()
+  const weekdays = weekdaysFor(locale)
   const pane = useRef<HTMLDivElement>(null)
   const local = zonedParts(now, zone)
   const self = target === state.viewer
@@ -110,12 +118,12 @@ function WeekGrid({
     .find((part) => part.type === 'timeZoneName')?.value
 
   return (
-    <div className="week-scroll" ref={pane} tabIndex={0} role="region" aria-label="按小时浏览一周日程">
+    <div className="week-scroll" ref={pane} tabIndex={0} role="region" aria-label={t.calendar.weekRegionAria}>
       <div className="week-grid">
         <div className="week-heading week-offset">{offset}</div>
         {days.map((day, index) => (
           <div className={`week-heading${day === local.day ? ' is-today' : ''}`} key={day}>
-            <span>周{weekdays[index]}</span>
+            <span>{t.calendar.weekdayHeader(weekdays[index])}</span>
             <strong>{Number(day.slice(8))}</strong>
           </div>
         ))}
@@ -130,7 +138,7 @@ function WeekGrid({
               const time = `${pad(hour)}:00`
               let enabled = false
               try {
-                const start = localInstant(day, time, zone)
+                const start = localInstant(day, time, zone, locale)
                 const end = start + 3_600_000
                 const free = !activities.some(
                   (item) => Date.parse(item.start) < end && start < Date.parse(item.end),
@@ -146,7 +154,7 @@ function WeekGrid({
                   key={hour}
                   disabled={!enabled}
                   onClick={() => onSlot(day, time)}
-                  aria-label={`${day} ${time} ${self ? '添加活动' : '发起预约'}`}
+                  aria-label={t.calendar.slotAria(day, time, self)}
                 >
                   <Plus size={15} aria-hidden="true" />
                 </button>
@@ -165,13 +173,13 @@ function WeekGrid({
                     width: `calc(${100 / columns}% - 6px)`,
                   }}
                   onClick={() => onActivity(activity)}
-                  aria-label={`${activity.title} ${rangeLabel(activity, zone)}`}
+                  aria-label={`${activity.title} ${rangeLabel(activity, zone, false, locale)}`}
                 >
                   <strong>
                     {!activity.readable && <LockKeyhole size={12} aria-hidden="true" />}
                     {activity.title}
                   </strong>
-                  <span>{rangeLabel(activity, zone)}</span>
+                  <span>{rangeLabel(activity, zone, false, locale)}</span>
                 </button>
               ),
             )}
@@ -195,6 +203,8 @@ function Agenda({
   activities: Activity[]
   today: string
 }) {
+  const { locale, t } = useI18n()
+  const weekdays = weekdaysFor(locale)
   const [showPast, setShowPast] = useState(false)
   const hidePast = days.includes(today) && days.some((day) => day < today)
   const visible = hidePast && !showPast ? days.filter((day) => day >= today) : days
@@ -203,7 +213,7 @@ function Agenda({
       {hidePast && (
         <div className="agenda-toolbar">
           <Button variant="quiet" onClick={() => setShowPast(!showPast)}>
-            {showPast ? '收起已过日期' : '显示本周已过日期'}
+            {showPast ? t.calendar.hidePast : t.calendar.showPast}
           </Button>
         </div>
       )}
@@ -212,26 +222,26 @@ function Agenda({
         return (
           <section className="agenda-day" key={day}>
             <h3>
-              周{weekdays[days.indexOf(day)]} · {dayLabel(day)}{' '}
-              {day === today && <Badge tone="amber">今天</Badge>}
+              {t.calendar.weekdayHeader(weekdays[days.indexOf(day)])} · {dayLabel(day, locale)}{' '}
+              {day === today && <Badge tone="amber">{t.calendar.todayBadge}</Badge>}
             </h3>
             {events.map(({ activity }) => (
               <button key={activity.id} className="agenda-event" onClick={() => onActivity(activity)}>
-                <span className="mono">{rangeLabel(activity, zone)}</span>
+                <span className="mono">{rangeLabel(activity, zone, false, locale)}</span>
                 <strong>{activity.title}</strong>
                 <EventStatus activity={activity} />
               </button>
             ))}
-            {!events.length && <p className="muted">这一天没有活动。</p>}
+            {!events.length && <p className="muted">{t.calendar.noActivities}</p>}
             {day >= today && (
               <Button
                 className="agenda-add"
                 variant="quiet"
                 onClick={() => onSlot(day)}
-                aria-label={`${day}选择时间`}
+                aria-label={t.calendar.chooseTimeAria(day)}
               >
                 <Plus size={14} aria-hidden="true" />
-                选择时间
+                {t.calendar.chooseTime}
               </Button>
             )}
           </section>
@@ -252,17 +262,19 @@ function MiniCalendar({
   busy: boolean
   onWeek: CalendarProps['onWeek']
 }) {
+  const { locale, t } = useI18n()
+  const miniWeekdays = miniWeekdaysFor(locale)
   const [year, month] = week.split('-').map(Number)
   const offset = (new Date(`${week.slice(0, 7)}-01T12:00:00Z`).getUTCDay() + 6) % 7
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return (
     <Panel className="rail-panel">
       <PanelBar aside={<CalendarDays size={16} aria-hidden="true" />}>
-        {year} 年 {month} 月
+        {monthYearLabel(year, month, locale)}
       </PanelBar>
       <div className="mini-grid">
-        {weekdays.map((day) => (
-          <span key={day}>{day}</span>
+        {miniWeekdays.map((day, index) => (
+          <span key={index}>{day}</span>
         ))}
         {Array.from({ length: offset }, (_, index) => (
           <span key={`blank-${index}`} />
@@ -277,7 +289,7 @@ function MiniCalendar({
               className={
                 day === today ? 'mini-today' : day >= week && day <= addDays(week, 6) ? 'mini-week' : ''
               }
-              aria-label={`查看 ${day} 这一周`}
+              aria-label={t.calendar.miniWeekAria(day)}
               aria-current={day === today ? 'date' : undefined}
               onClick={() => onWeek(weekFor(day))}
             >
@@ -303,6 +315,7 @@ export function Calendar({
   onAvailability,
   onBooking,
 }: CalendarProps) {
+  const { locale, t } = useI18n()
   const [mode, setMode] = useState<'week' | 'agenda'>(() =>
     matchMedia('(max-width: 700px)').matches ? 'agenda' : 'week',
   )
@@ -310,27 +323,24 @@ export function Calendar({
   const today = zonedParts(now, zone).day
   const week = state.week
   const days = Array.from({ length: 7 }, (_, index) => addDays(week, index))
-  const heading = self ? '我的日程' : `${nameOf(state, target)}的日历`
+  const heading = self ? t.calendar.mySchedule : t.calendar.friendCalendar(nameOf(state, target, locale))
   const activities = state.calendars[target] ?? []
   const friends = friendsOf(state)
   const upcoming = state.nextBooking
   return (
     <>
-      <PageHeading
-        title={heading}
-        description={self ? '把时间留给自己，也留给想见的人。' : '好友的忙闲和已授权的活动会显示在这里。'}
-      >
+      <PageHeading title={heading} description={self ? t.calendar.myDesc : t.calendar.friendDesc}>
         {self ? (
           <Button onClick={onAvailability}>
             <Clock3 size={17} aria-hidden="true" />
-            开放时间
+            {t.calendar.availabilityBtn}
           </Button>
         ) : (
-          <Button onClick={() => onTarget(state.viewer)}>回到我的日程</Button>
+          <Button onClick={() => onTarget(state.viewer)}>{t.calendar.backToMySchedule}</Button>
         )}
         <Button variant="primary" onClick={() => onSlot()}>
           <Plus size={18} aria-hidden="true" />
-          {self ? '新增活动' : '预约TA'}
+          {self ? t.calendar.newActivity : t.calendar.bookFriend}
         </Button>
       </PageHeading>
       <div className="calendar-layout">
@@ -339,17 +349,17 @@ export function Calendar({
             aside={
               <span className="with-icon">
                 <Globe2 size={15} aria-hidden="true" />
-                {zoneLabel(zone)}
+                {zoneLabel(zone, locale)}
               </span>
             }
           >
-            日历
+            {t.calendar.panelTitle}
           </PanelBar>
           <div className="calendar-controls">
             <div className="week-controls">
               <Button
                 className="icon-button"
-                aria-label="上一周"
+                aria-label={t.calendar.prevWeek}
                 onClick={() => onWeek(addDays(week, -7))}
                 disabled={busy}
               >
@@ -357,21 +367,21 @@ export function Calendar({
               </Button>
               <Button
                 className="icon-button"
-                aria-label="下一周"
+                aria-label={t.calendar.nextWeek}
                 onClick={() => onWeek(addDays(week, 7))}
                 disabled={busy}
               >
                 <ChevronRight size={20} />
               </Button>
               <Button onClick={() => onWeek(weekFor(today))} disabled={busy}>
-                今天
+                {t.calendar.today}
               </Button>
               <strong>
-                {dayLabel(week)} – {dayLabel(days[6])}
+                {dayLabel(week, locale)} – {dayLabel(days[6], locale)}
               </strong>
             </div>
             <Choices
-              label="日历视图"
+              label={t.calendar.viewGroupLabel}
               value={mode}
               onChange={setMode}
               options={[
@@ -379,14 +389,14 @@ export function Calendar({
                   'week',
                   <>
                     <CalendarDays size={15} aria-hidden="true" />
-                    周视图
+                    {t.calendar.weekView}
                   </>,
                 ],
                 [
                   'agenda',
                   <>
                     <List size={15} aria-hidden="true" />
-                    列表
+                    {t.calendar.agendaView}
                   </>,
                 ],
               ]}
@@ -395,7 +405,7 @@ export function Calendar({
           {!self && (
             <Notice>
               <LockKeyhole size={15} aria-hidden="true" />
-              忙碌时段无法预约，详细信息按每条活动单独授权。
+              {t.calendar.friendNotice}
             </Notice>
           )}
           {mode === 'week' ? (
@@ -404,18 +414,18 @@ export function Calendar({
             <Agenda {...{ days, activities, zone, today, onActivity, onSlot }} />
           )}
           <div className="calendar-legend">
-            <Badge tone="green">自建活动</Badge>
-            <Badge tone="blue">已确认预约</Badge>
+            <Badge tone="green">{t.calendar.legendPersonal}</Badge>
+            <Badge tone="blue">{t.calendar.legendConfirmed}</Badge>
             <Badge>
               <LockKeyhole size={12} aria-hidden="true" />
-              忙碌 · 详情受保护
+              {t.calendar.legendBusy}
             </Badge>
           </div>
         </Panel>
-        <aside className="calendar-rail" aria-label="日历与即将到来的预约">
+        <aside className="calendar-rail" aria-label={t.calendar.railAria}>
           <MiniCalendar {...{ week, today, busy, onWeek }} />
           <Panel className="rail-panel">
-            <PanelBar aside={<UsersRound size={17} aria-hidden="true" />}>日历成员</PanelBar>
+            <PanelBar aside={<UsersRound size={17} aria-hidden="true" />}>{t.calendar.membersTitle}</PanelBar>
             <div className="rail-items">
               {[state.people.find((person) => person.id === state.viewer), ...friends].map(
                 (person) =>
@@ -428,7 +438,7 @@ export function Calendar({
                       onClick={() => onTarget(person.id)}
                     >
                       <Avatar name={person.name} />
-                      <span>{person.id === state.viewer ? '我的日程' : person.name}</span>
+                      <span>{person.id === state.viewer ? t.calendar.mySchedule : person.name}</span>
                       <ChevronRight size={15} aria-hidden="true" />
                     </button>
                   ),
@@ -437,17 +447,17 @@ export function Calendar({
           </Panel>
           {self && (
             <Panel className="rail-panel">
-              <PanelBar aside={<Clock3 size={16} aria-hidden="true" />}>下一次见面</PanelBar>
+              <PanelBar aside={<Clock3 size={16} aria-hidden="true" />}>{t.calendar.nextMeetupTitle}</PanelBar>
               {upcoming ? (
                 <button className="rail-row rail-booking" onClick={() => onBooking(upcoming)}>
                   <span>
                     <strong>{upcoming.title}</strong>
-                    <small>{rangeLabel(upcoming, zone, true)}</small>
+                    <small>{rangeLabel(upcoming, zone, true, locale)}</small>
                   </span>
                   <ChevronRight size={15} aria-hidden="true" />
                 </button>
               ) : (
-                <Empty title="暂无已确认预约" />
+                <Empty title={t.calendar.noConfirmedBookings} />
               )}
             </Panel>
           )}

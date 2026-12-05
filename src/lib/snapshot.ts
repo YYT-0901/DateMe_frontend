@@ -1,7 +1,9 @@
 import type { BookingSummary, Snapshot } from '../api/types'
+import { getActiveLocale, messagesFor, type Locale } from './i18n'
 
 export const person = (state: Snapshot, id: string | undefined) => state.people.find((item) => item.id === id)
-export const nameOf = (state: Snapshot, id: string | undefined) => person(state, id)?.name || '未知用户'
+export const nameOf = (state: Snapshot, id: string | undefined, locale: Locale = getActiveLocale()) =>
+  person(state, id)?.name || messagesFor(locale).app.unknownUser
 export const isFriend = (state: Snapshot, id: string) =>
   id !== state.viewer && state.friendships.some((pair) => pair.includes(state.viewer) && pair.includes(id))
 export const friendsOf = (state: Snapshot) => state.people.filter((item) => isFriend(state, item.id))

@@ -4,6 +4,7 @@ import type { Activity, Booking, BookingSummary, Proposal, Snapshot } from '../.
 import type { Action } from '../../app/useWorkspace'
 import { Badge, Button, Modal, Notice, Status } from '../../components/ui'
 import { useOperation } from '../../components/useOperation'
+import { useI18n } from '../../lib/i18n'
 import { nameOf, otherPerson, pendingProposal, person } from '../../lib/snapshot'
 import { rangeLabel } from '../../lib/time'
 
@@ -24,13 +25,14 @@ function DetailFacts({ rows }: { rows: readonly (readonly [string, ReactNode])[]
 }
 
 export function BookingReplyButtons({ booking, action, onClose }: Actions & { booking: Pick<BookingSummary, 'id'> }) {
+  const { t } = useI18n()
   const operation = useOperation()
   const reply = (accept: boolean) =>
     void operation.run(async () => {
       await action(
         '/api/bookings/reply',
         { id: booking.id, accept },
-        accept ? '预约已确认，双方时间已占用。' : '已拒绝预约，双方会收到通知。',
+        accept ? t.bookings.replyAcceptToast : t.bookings.replyDeclineToast,
       )
       onClose()
     })
@@ -38,10 +40,10 @@ export function BookingReplyButtons({ booking, action, onClose }: Actions & { bo
     <>
       <div className="actions">
         <Button disabled={operation.busy} onClick={() => reply(false)}>
-          拒绝
+          {t.bookings.replyDecline}
         </Button>
         <Button disabled={operation.busy} variant="primary" onClick={() => reply(true)}>
-          接受预约
+          {t.bookings.replyAccept}
         </Button>
       </div>
       {operation.error && <Notice error>{operation.error}</Notice>}
@@ -67,6 +69,7 @@ export function ActivityDetails({
   onEdit: () => void
   onDelete: () => void
 }) {
+  const { locale, t } = useI18n()
   const own = activity.owner === state.viewer
   const canModify = own && activity.readable && !activity.bookingId && Date.parse(activity.start) > now
   const requesterName =
@@ -74,55 +77,55 @@ export function ActivityDetails({
       ? activity.requesterName || person(state, activity.requester)?.name
       : undefined
   return (
-    <Modal title={activity.title} description={rangeLabel(activity, zone, true)} onClose={onClose}>
+    <Modal title={activity.title} description={rangeLabel(activity, zone, true, locale)} onClose={onClose}>
       {!activity.readable ? (
         <>
           <Badge>
             <LockKeyhole size={13} aria-hidden="true" />
-            {activity.publishName ? '仅公开名称' : '详情受保护'}
+            {activity.publishName ? t.bookings.busyOnlyName : t.bookings.busyProtected}
           </Badge>
-          <Notice>这段时间已被占用。地点、备注及参与者信息只向获授权的人开放。</Notice>
+          <Notice>{t.bookings.busyNotice}</Notice>
           <div className="dialog-actions">
             <Button variant="primary" onClick={onChooseTime}>
-              换一个时间
+              {t.bookings.chooseAnotherTime}
             </Button>
           </div>
         </>
       ) : (
         <>
           <Badge tone={activity.bookingId ? 'blue' : 'green'}>
-            {activity.bookingId ? '预约活动' : '自建活动'}
+            {activity.bookingId ? t.bookings.typeBooking : t.bookings.typePersonal}
           </Badge>
           <DetailFacts
             rows={[
-              ['日程主人', nameOf(state, activity.owner)],
-              ...(requesterName ? ([['预约人', requesterName]] as const) : []),
-              ['地点', activity.place || '暂无'],
-              ['备注', activity.notes || '暂无'],
-              ['展示时区', zone],
+              [t.bookings.factOwner, nameOf(state, activity.owner, locale)],
+              ...(requesterName ? ([[t.bookings.factRequester, requesterName]] as const) : []),
+              [t.bookings.factPlace, activity.place || t.bookings.factNone],
+              [t.bookings.factNotes, activity.notes || t.bookings.factNone],
+              [t.bookings.factTimezone, zone],
             ]}
           />
           <Notice>
             <LockKeyhole size={15} aria-hidden="true" />
-            {own ? '你是日程主人，可以为这条活动单独设置可见性。' : '日程主人已将这条活动的详情授权给你。'}
+            {own ? t.bookings.ownVisibilityNotice : t.bookings.grantedVisibilityNotice}
           </Notice>
           <div className="dialog-actions">
             {own ? (
               <>
-                <Button onClick={onVisibility}>设置可见性</Button>
+                <Button onClick={onVisibility}>{t.bookings.setVisibility}</Button>
                 {canModify && (
                   <>
                     <Button variant="primary" onClick={onEdit}>
-                      编辑
+                      {t.bookings.edit}
                     </Button>
                     <Button variant="danger" onClick={onDelete}>
-                      删除
+                      {t.bookings.deleteBtn}
                     </Button>
                   </>
                 )}
               </>
             ) : (
-              <Button onClick={onClose}>知道了</Button>
+              <Button onClick={onClose}>{t.bookings.gotIt}</Button>
             )}
           </div>
         </>
@@ -140,18 +143,19 @@ function ProposalSummary({
   proposal: Proposal
   zone: string
 }) {
+  const { locale, t } = useI18n()
   return (
     <div className="proposal-summary">
       <div>
-        <small>当前正式版本 v{booking.revision}</small>
-        <strong>{rangeLabel(booking, zone, true)}</strong>
+        <small>{t.bookings.currentVersion(booking.revision)}</small>
+        <strong>{rangeLabel(booking, zone, true, locale)}</strong>
       </div>
       {proposal.kind === 'change' && (
         <>
           <ArrowRight size={17} aria-hidden="true" />
           <div>
-            <small>申请的新时间</small>
-            <strong>{rangeLabel(proposal, zone, true)}</strong>
+            <small>{t.bookings.proposedTime}</small>
+            <strong>{rangeLabel(proposal, zone, true, locale)}</strong>
           </div>
         </>
       )}
@@ -177,6 +181,7 @@ export function BookingDetails({
     onProposal: (proposal: Proposal) => void
     onNewProposal: (kind: 'change' | 'cancel') => void
   }) {
+  const { locale, t } = useI18n()
   const operation = useOperation()
   const own = booking.owner === state.viewer
   const pending = pendingProposal(state, booking.id)
@@ -185,44 +190,43 @@ export function BookingDetails({
   return (
     <Modal
       title={booking.title}
-      description={`与 ${nameOf(state, otherPerson(state, booking))} 的约定`}
+      description={t.bookings.meetingWith(nameOf(state, otherPerson(state, booking), locale))}
       onClose={onClose}
       busy={operation.busy}
     >
       <div className="detail-hero">
         <div className="actions">
           <Status status={booking.status} />
-          {booking.revision > 0 && <Badge tone="blue">正式版本 v{booking.revision}</Badge>}
+          {booking.revision > 0 && <Badge tone="blue">{t.bookings.officialVersion(booking.revision)}</Badge>}
         </div>
-        <strong>{rangeLabel(booking, zone, true)}</strong>
+        <strong>{rangeLabel(booking, zone, true, locale)}</strong>
       </div>
       <DetailFacts
         rows={[
-          ['日程主人', nameOf(state, booking.owner)],
-          ['预约人', nameOf(state, booking.requester)],
-          ['展示时区', zone],
-          ['地点', booking.place || '地点待商量'],
-          ['备注', booking.notes || '暂无备注'],
+          [t.bookings.factOwner, nameOf(state, booking.owner, locale)],
+          [t.bookings.factRequester, nameOf(state, booking.requester, locale)],
+          [t.bookings.factTimezone, zone],
+          [t.bookings.factPlace, booking.place || t.bookings.locationTbd],
+          [t.bookings.factNotes, booking.notes || t.bookings.factNoNotes],
         ]}
       />
       <Notice>
         <LockKeyhole size={15} aria-hidden="true" />
-        预约双方始终可以查看本次预约详情。
+        {t.bookings.participantsAlwaysView}
       </Notice>
       {pending && (
         <>
           <Notice>
-            {nameOf(state, pending.from)}提交了{pending.kind === 'change' ? '改期' : '取消'}
-            申请。对方同意前，原约定保持不变。
+            {t.bookings.pendingProposalNotice(nameOf(state, pending.from, locale), pending.kind)}
           </Notice>
           <ProposalSummary booking={booking} proposal={pending} zone={zone} />
         </>
       )}
       {booking.reason && <Notice>{booking.reason}</Notice>}
-      {confirmed && !future && <Notice>活动已开始或已过去，无法申请改期或取消。</Notice>}
+      {confirmed && !future && <Notice>{t.bookings.startedCannotModify}</Notice>}
       <h3 className="with-icon">
         <History size={18} aria-hidden="true" />
-        正式版本链
+        {t.bookings.versionHistory}
       </h3>
       {booking.versions.length ? (
         <ol className="versions">
@@ -230,16 +234,19 @@ export function BookingDetails({
             <li key={version.id}>
               <div>
                 <strong>v{version.number}</strong>{' '}
-                {version.number === booking.revision ? '当前正式版本' : '历史版本'}
+                {version.number === booking.revision ? t.bookings.versionCurrent : t.bookings.versionPrevious}
               </div>
               <span>
-                {rangeLabel(version, zone, true)} · {nameOf(state, version.by)}确认
+                {t.bookings.versionApprovedBy(
+                  rangeLabel(version, zone, true, locale),
+                  nameOf(state, version.by, locale),
+                )}
               </span>
             </li>
           ))}
         </ol>
       ) : (
-        <p className="muted">预约确认后会生成首个正式版本。</p>
+        <p className="muted">{t.bookings.versionPendingHint}</p>
       )}
       {operation.error && <Notice error>{operation.error}</Notice>}
       <div className="dialog-actions">
@@ -252,27 +259,27 @@ export function BookingDetails({
               variant="danger"
               onClick={() =>
                 void operation.run(async () => {
-                  await action('/api/bookings/withdraw', { id: booking.id }, '预约请求已撤回。')
+                  await action('/api/bookings/withdraw', { id: booking.id }, t.bookings.withdrawToast)
                   onClose()
                 })
               }
             >
-              撤回请求
+              {t.bookings.withdrawBtn}
             </Button>
           ))}
-        {confirmed && own && <Button onClick={onVisibility}>可见性</Button>}
+        {confirmed && own && <Button onClick={onVisibility}>{t.bookings.visibilityBtn}</Button>}
         {confirmed &&
           (pending ? (
             <Button variant="primary" onClick={() => onProposal(pending)}>
-              查看待处理申请
+              {t.bookings.viewPendingProposal}
             </Button>
           ) : (
             <>
               <Button disabled={!future} onClick={() => onNewProposal('change')}>
-                申请改期
+                {t.bookings.requestChange}
               </Button>
               <Button disabled={!future} variant="danger" onClick={() => onNewProposal('cancel')}>
-                申请取消
+                {t.bookings.requestCancel}
               </Button>
             </>
           ))}
@@ -295,6 +302,7 @@ export function ProposalDetails({
     proposal: Proposal
     onBack: () => void
   }) {
+  const { locale, t } = useI18n()
   const operation = useOperation()
   const change = proposal.kind === 'change'
   const canReply = proposal.to === state.viewer && proposal.status === 'pending'
@@ -303,14 +311,14 @@ export function ProposalDetails({
       await action(
         '/api/proposals/reply',
         { id: proposal.id, accept },
-        accept ? '已同意申请，正式约定已更新。' : '未同意本次申请，原约定保持不变。',
+        accept ? t.bookings.proposalApprovedToast : t.bookings.proposalDeclinedToast,
       )
       onClose()
     })
   return (
     <Modal
-      title={change ? '改期申请' : '取消申请'}
-      description={`${nameOf(state, proposal.from)} · ${booking.title}`}
+      title={change ? t.bookings.proposalTitleChange : t.bookings.proposalTitleCancel}
+      description={`${nameOf(state, proposal.from, locale)} · ${booking.title}`}
       onClose={onClose}
       busy={operation.busy}
     >
@@ -318,27 +326,27 @@ export function ProposalDetails({
       <ProposalSummary {...{ booking, proposal, zone }} />
       <DetailFacts
         rows={[
-          ['申请原因', proposal.reason || '暂无说明'],
-          ['基于正式版本', `v${proposal.base}`],
+          [t.bookings.factReason, proposal.reason || t.bookings.factNoReason],
+          [t.bookings.factBaseVersion, `v${proposal.base}`],
         ]}
       />
-      {proposal.status === 'pending' && <Notice>同意前，原预约和时间占用保持不变。</Notice>}
+      {proposal.status === 'pending' && <Notice>{t.bookings.proposalPendingNotice}</Notice>}
       {operation.error && <Notice error>{operation.error}</Notice>}
       <div className="dialog-actions">
         <Button onClick={onBack} disabled={operation.busy}>
-          返回预约详情
+          {t.bookings.backToBooking}
         </Button>
         {canReply && (
           <>
             <Button disabled={operation.busy} onClick={() => reply(false)}>
-              不同意
+              {t.bookings.declineProposal}
             </Button>
             <Button
               disabled={operation.busy}
               variant={change ? 'primary' : 'danger'}
               onClick={() => reply(true)}
             >
-              {change ? '同意改期' : '同意取消'}
+              {change ? t.bookings.approveChange : t.bookings.approveCancel}
             </Button>
           </>
         )}

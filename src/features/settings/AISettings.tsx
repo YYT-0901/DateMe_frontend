@@ -6,20 +6,9 @@ import { Badge, Button, Empty, Field, Form, Modal, Notice } from '../../componen
 import { fieldValue } from '../../lib/forms'
 import { useOperation } from '../../components/useOperation'
 import { errorMessage, InputError } from '../../lib/copy'
+import { useI18n } from '../../lib/i18n'
 import { timestamp } from '../../lib/time'
 
-const labels: Record<string, string> = {
-  'profile:read': '读取账号基本信息',
-  'friends:read': '读取已接受的好友',
-  'calendar:read': '读取已授权日历与开放时间',
-  'bookings:read': '读取参与的预约与申请',
-  'notifications:read': '读取站内消息',
-  'notifications:write': '将站内消息标为已读',
-  'activities:write': '新建活动与更改活动可见性',
-  'availability:write': '更改开放时间',
-  'bookings:write': '提交、撤回预约请求与发起改期或取消申请',
-  'bookings:respond': '处理收到的预约、改期或取消申请',
-}
 type Preset = 'read' | 'scheduling' | 'all' | 'custom'
 const presetScopes = (scopes: string[], preset: Preset) =>
   scopes.filter(
@@ -27,7 +16,6 @@ const presetScopes = (scopes: string[], preset: Preset) =>
       preset === 'all' || scope.endsWith(':read') || (preset === 'scheduling' && scope === 'bookings:write'),
   )
 const tokenPath = (id: string) => `/api/ai/tokens/${encodeURIComponent(id)}` as const
-const tokenStatus = { active: '有效', expired: '已过期', revoked: '已撤销' }
 
 function TokenCard({
   token,
@@ -40,6 +28,7 @@ function TokenCard({
   api: typeof request
   onRevoke: () => void
 }) {
+  const { locale, t } = useI18n()
   const operation = useOperation()
   const [events, setEvents] = useState<TokenEvent[] | null>(null)
   const [expanded, setExpanded] = useState(false)
@@ -47,23 +36,23 @@ function TokenCard({
     <article className="ai-token">
       <div className="between">
         <h3>{token.name}</h3>
-        <Badge tone={token.status === 'active' ? 'green' : 'neutral'}>{tokenStatus[token.status]}</Badge>
+        <Badge tone={token.status === 'active' ? 'green' : 'neutral'}>{t.ai.tokenStatus[token.status]}</Badge>
       </div>
       <code>{token.prefix}…</code>
-      <p>{token.scopes.map((scope) => labels[scope] || scope).join('、')}</p>
+      <p>{token.scopes.map((scope) => t.ai.scopes[scope] || scope).join(t.ai.scopeSeparator)}</p>
       <dl className="facts">
         <div>
-          <dt>创建时间</dt>
-          <dd>{timestamp(token.created_at, zone)}</dd>
+          <dt>{t.ai.createdAt}</dt>
+          <dd>{timestamp(token.created_at, zone, locale)}</dd>
         </div>
         <div>
-          <dt>到期时间</dt>
-          <dd>{timestamp(token.expires_at, zone)}</dd>
+          <dt>{t.ai.expiresAt}</dt>
+          <dd>{timestamp(token.expires_at, zone, locale)}</dd>
         </div>
         <div>
-          <dt>最近调用</dt>
+          <dt>{t.ai.lastUsed}</dt>
           <dd>
-            {token.last_used_at ? timestamp(token.last_used_at, zone) : '—'}{' '}
+            {token.last_used_at ? timestamp(token.last_used_at, zone, locale) : '—'}{' '}
             {token.last_version && `(${token.last_version})`}
           </dd>
         </div>
@@ -83,11 +72,11 @@ function TokenCard({
             })
           }}
         >
-          最近操作
+          {t.ai.recentActivity}
         </Button>
         {token.status === 'active' && (
           <Button variant="danger" onClick={onRevoke}>
-            撤销令牌
+            {t.ai.revokeToken}
           </Button>
         )}
       </div>
@@ -101,14 +90,14 @@ function TokenCard({
                   {event.method} {event.route}
                 </code>
                 <span>
-                  {timestamp(event.at, zone)} · {event.result} · {event.duration_ms} ms
+                  {timestamp(event.at, zone, locale)} · {event.result} · {event.duration_ms} ms
                 </span>
-                <small>请求编号 {event.request_id}</small>
+                <small>{t.ai.requestId(event.request_id)}</small>
               </li>
             ))}
           </ul>
         ) : (
-          <p>暂无调用记录。</p>
+          <p>{t.ai.noEvents}</p>
         ))}
     </article>
   )
@@ -131,6 +120,7 @@ function CreateTokenDialog({
   onCreated: (result: { secret: string; token: AccessToken }) => void
   onClose: () => void
 }) {
+  const { t } = useI18n()
   const operation = useOperation()
   const [preset, setPreset] = useState<Preset>('read')
   const [selected, setSelected] = useState<string[] | null>(null)
@@ -147,8 +137,8 @@ function CreateTokenDialog({
 
   return (
     <Modal
-      title="创建访问令牌"
-      description="选择令牌权限和有效期，并验证邮箱后创建。"
+      title={t.ai.createModalTitle}
+      description={t.ai.createModalDesc}
       busy={operation.busy}
       onClose={onClose}
     >
@@ -157,7 +147,7 @@ function CreateTokenDialog({
         error={operation.error}
         onSubmit={(data) =>
           void operation.run(async () => {
-            if (!verification.challenge) throw new InputError('请先获取邮箱验证码。')
+            if (!verification.challenge) throw new InputError(t.ai.missingEmailCode)
             const result = await api<{ secret: string; token: AccessToken }>('/api/ai/tokens', {
               name: fieldValue(data, 'name').trim(),
               scopes,
@@ -171,14 +161,14 @@ function CreateTokenDialog({
         }
       >
         <div className="field-row">
-          <Field label="名称">
+          <Field label={t.ai.tokenName}>
             <input name="name" maxLength={80} required />
           </Field>
-          <Field label="有效天数（1–365）">
+          <Field label={t.ai.validDays}>
             <input name="days" type="number" min={1} max={365} defaultValue={90} required />
           </Field>
         </div>
-        <Field label="权限预设">
+        <Field label={t.ai.presetLabel}>
           <select
             name="preset"
             value={preset}
@@ -187,15 +177,15 @@ function CreateTokenDialog({
               setSelected(null)
             }}
           >
-            <option value="read">只读</option>
-            <option value="scheduling">日程协调</option>
-            <option value="all">全部支持的权限</option>
+            <option value="read">{t.ai.presetRead}</option>
+            <option value="scheduling">{t.ai.presetScheduling}</option>
+            <option value="all">{t.ai.presetAll}</option>
             <option value="custom" disabled>
-              自定义
+              {t.ai.presetCustom}
             </option>
           </select>
         </Field>
-        <div className="scope-list" role="group" aria-label="具体权限">
+        <div className="scope-list" role="group" aria-label={t.ai.scopesGroupAria}>
           {availableScopes.map((scope) => (
             <label className="checkbox" key={scope}>
               <input
@@ -210,12 +200,12 @@ function CreateTokenDialog({
                   setPreset('custom')
                 }}
               />
-              {labels[scope] || scope}
+              {t.ai.scopes[scope] || scope}
             </label>
           ))}
         </div>
         <div className="code-row">
-          <Field label="邮箱验证码">
+          <Field label={t.ai.emailCode}>
             <input
               name="code"
               inputMode="numeric"
@@ -242,18 +232,18 @@ function CreateTokenDialog({
               })
             }
           >
-            {coolingDown ? `${remaining}秒后重发` : '获取验证码'}
+            {coolingDown ? t.ai.resendIn(remaining) : t.ai.sendCode}
           </Button>
         </div>
         <label className="checkbox">
           <input name="acknowledged" type="checkbox" required />
-          我知道令牌只显示一次。
+          {t.ai.acknowledgeOnce}
         </label>
-        {verification.challenge && <p role="status">验证码已提交发送，请查看邮箱。</p>}
+        {verification.challenge && <p role="status">{t.ai.codeSentStatus}</p>}
         <div className="dialog-actions">
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t.app.cancel}</Button>
           <Button type="submit" variant="primary">
-            创建令牌
+            {t.ai.createTokenBtn}
           </Button>
         </div>
       </Form>
@@ -270,6 +260,7 @@ export function AISettings({
   zone: string
   onSessionExpired: () => void
 }) {
+  const { t } = useI18n()
   const [info, setInfo] = useState<TokenSettings | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -322,11 +313,11 @@ export function AISettings({
             setLoadAttempt(loadAttempt + 1)
           }}
         >
-          重试
+          {t.app.retry}
         </Button>
       </Notice>
     ) : (
-      <p role="status">正在加载 AI 接入设置…</p>
+      <p role="status">{t.ai.loading}</p>
     )
 
   return (
@@ -334,18 +325,18 @@ export function AISettings({
       <section className="settings-block form-group">
         <h3 className="with-icon">
           <Download size={19} aria-hidden="true" />
-          下载 DateMe Skill
+          {t.ai.downloadSkillTitle}
         </h3>
-        <p>在客户端配置 API 地址和访问令牌。下载包包含接入说明、API 契约和示例。</p>
+        <p>{t.ai.downloadSkillDesc}</p>
         <dl className="facts">
           <div>
-            <dt>API 地址</dt>
+            <dt>{t.ai.apiBase}</dt>
             <dd>
               <code>{info.api_base}</code>
             </dd>
           </div>
           <div>
-            <dt>SHA-256</dt>
+            <dt>{t.ai.sha256}</dt>
             <dd>
               <code>{info.skill.sha256}</code>
             </dd>
@@ -354,7 +345,7 @@ export function AISettings({
         <div>
           <a className="button button--secondary" href="/api/ai/skill" download>
             <Download size={16} aria-hidden="true" />
-            下载 Skill v{info.skill.version}
+            {t.ai.downloadSkillBtn(info.skill.version)}
           </a>
         </div>
       </section>
@@ -363,29 +354,29 @@ export function AISettings({
       </div>
       {secret && (
         <section ref={secretPanel} className="settings-block form-group ai-secret">
-          <h3>复制访问令牌</h3>
-          <Notice>令牌只显示一次，请将其保存在客户端的凭据设置中。</Notice>
-          <Field label="访问令牌">
+          <h3>{t.ai.copyTokenTitle}</h3>
+          <Notice>{t.ai.copyTokenNotice}</Notice>
+          <Field label={t.ai.tokenFieldLabel}>
             <input type={show ? 'text' : 'password'} value={secret} readOnly autoComplete="off" />
           </Field>
           <div className="actions">
             <Button onClick={() => setShow(!show)}>
               {show ? <EyeOff size={17} /> : <Eye size={17} />}
-              {show ? '隐藏' : '显示'}令牌
+              {show ? t.ai.hideToken : t.ai.showToken}
             </Button>
             <Button
               variant="primary"
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(secret)
-                  setStatus('令牌已复制。')
+                  setStatus(t.ai.copiedStatus)
                 } catch {
-                  setStatus('无法访问剪贴板，请显示令牌后手动复制。')
+                  setStatus(t.ai.clipboardErrorStatus)
                 }
               }}
             >
               <Copy size={17} aria-hidden="true" />
-              复制
+              {t.ai.copyBtn}
             </Button>
             <Button
               onClick={() => {
@@ -393,7 +384,7 @@ export function AISettings({
                 setShow(false)
               }}
             >
-              关闭
+              {t.app.close}
             </Button>
           </div>
         </section>
@@ -402,17 +393,17 @@ export function AISettings({
         <div className="actions between">
           <h3 className="with-icon">
             <ShieldCheck size={19} aria-hidden="true" />
-            管理令牌
+            {t.ai.manageTokensTitle}
           </h3>
           <Button variant="primary" aria-haspopup="dialog" onClick={() => setCreating(true)}>
             <KeyRound size={17} aria-hidden="true" />
-            创建访问令牌
+            {t.ai.createAccessTokenBtn}
           </Button>
         </div>
         {info.tokens.map((token) => (
           <TokenCard key={token.id} {...{ token, zone, api }} onRevoke={() => setRevoke(token)} />
         ))}
-        {!info.tokens.length && <Empty title="还没有 AI 访问令牌" />}
+        {!info.tokens.length && <Empty title={t.ai.noTokensTitle} />}
       </section>
       {creating && (
         <CreateTokenDialog
@@ -427,21 +418,21 @@ export function AISettings({
             setShow(false)
             setVerification((previous) => ({ ...previous, challenge: '' }))
             setCreating(false)
-            setStatus('令牌已创建。')
+            setStatus(t.ai.tokenCreatedStatus)
           }}
         />
       )}
       {revoke && (
         <Modal
-          title="撤销令牌"
-          description={`使用「${revoke.name}」的客户端将无法继续调用。`}
+          title={t.ai.revokeModalTitle}
+          description={t.ai.revokeModalDesc(revoke.name)}
           busy={revocation.busy}
           onClose={() => setRevoke(null)}
         >
           {revocation.error && <Notice error>{revocation.error}</Notice>}
           <div className="dialog-actions">
             <Button disabled={revocation.busy} onClick={() => setRevoke(null)}>
-              取消
+              {t.app.cancel}
             </Button>
             <Button
               variant="danger"
@@ -459,11 +450,11 @@ export function AISettings({
                       },
                   )
                   setRevoke(null)
-                  setStatus('令牌已撤销。')
+                  setStatus(t.ai.tokenRevokedStatus)
                 })
               }
             >
-              确认撤销
+              {t.ai.confirmRevoke}
             </Button>
           </div>
         </Modal>

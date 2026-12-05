@@ -4,6 +4,7 @@ import { ApiError, request } from '../../api/client'
 import { streamAssistant, type AssistantAction } from '../../api/assistant'
 import { Button, Field, Notice } from '../../components/ui'
 import { errorMessage } from '../../lib/copy'
+import { useI18n } from '../../lib/i18n'
 import { AssistantMarkdown } from './AssistantMarkdown'
 import { SpriteDrawer } from './SpriteDrawer'
 
@@ -15,13 +16,6 @@ type ChatEntry = {
   streaming?: boolean
   incomplete?: boolean
 }
-
-const suggestions = [
-  '好友能看到我的哪些信息？',
-  '帮我创建一个日程',
-  '我明天有哪些安排？',
-  '如何设置开放预约时间？',
-]
 
 // CSS-native artwork shares the app palette and never loads external assets.
 function SpriteFace(): ReactElement {
@@ -48,14 +42,15 @@ function SpriteFace(): ReactElement {
 }
 
 function ActionSummary({ action }: { action: AssistantAction }): ReactElement {
+  const { locale, t } = useI18n()
   const c = action.command
   const schedule = action.operation === 'activities' || action.operation === 'bookings'
-  let heading = '设置当天开放时间'
-  if (action.operation === 'activities') heading = '创建个人日程'
-  if (action.operation === 'bookings') heading = '发送好友预约'
-  if (action.operation === 'availability/default') heading = '设置默认开放时间'
+  let heading = t.assistant.headingDayAvailability
+  if (action.operation === 'activities') heading = t.assistant.headingActivity
+  if (action.operation === 'bookings') heading = t.assistant.headingBooking
+  if (action.operation === 'availability/default') heading = t.assistant.headingDefaultAvailability
   const hours = c.defaultAvailability
-  const dateFormat = new Intl.DateTimeFormat('zh-CN', {
+  const dateFormat = new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'zh-CN', {
     timeZone: action.timezone,
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -63,56 +58,60 @@ function ActionSummary({ action }: { action: AssistantAction }): ReactElement {
   })
   let hoursText = `${c.start}–${c.end}`
   if (hours)
-    hoursText = `${hours.start}–${hours.end}${hours.enabled ? '' : '（暂停开放，保留时间）'}`
-  else if (c.mode === 'closed') hoursText = '当天不开放预约'
+    hoursText = `${hours.start}–${hours.end}${hours.enabled ? '' : t.assistant.pausedSuffix}`
+  else if (c.mode === 'closed') hoursText = t.assistant.closedDay
   return (
     <>
       <strong>{heading}</strong>
       {schedule ? (
         <dl className="sprite-action-details">
-          <dt>名称</dt>
+          <dt>{t.assistant.fieldTitle}</dt>
           <dd>{c.title}</dd>
-          <dt>时间</dt>
+          <dt>{t.assistant.fieldTime}</dt>
           <dd>
             {dateFormat.format(new Date(c.start))} – {dateFormat.format(new Date(c.end))}
           </dd>
           {action.friend && (
             <>
-              <dt>好友</dt>
+              <dt>{t.assistant.fieldFriend}</dt>
               <dd>{action.friend}</dd>
             </>
           )}
           {c.place && (
             <>
-              <dt>地点</dt>
+              <dt>{t.assistant.fieldPlace}</dt>
               <dd>{c.place}</dd>
             </>
           )}
           {c.notes && (
             <>
-              <dt>备注</dt>
+              <dt>{t.assistant.fieldNotes}</dt>
               <dd>{c.notes}</dd>
             </>
           )}
-          <dt>可见性</dt>
-          <dd>名称、地点和备注保持私密；预约双方可见本次详情</dd>
+          <dt>{t.assistant.fieldVisibility}</dt>
+          <dd>{t.assistant.visibilityValue}</dd>
         </dl>
       ) : (
         <p>
-          {c.day || '每天'} · {hoursText}
+          {c.day || t.assistant.everyDay} · {hoursText}
         </p>
       )}
-      <small>时区：{action.timezone}</small>
-      {action.operation === 'bookings' && <small>发送后为待确认，需好友接受才成立。</small>}
+      <small>{t.assistant.timezone(action.timezone)}</small>
+      {action.operation === 'bookings' && <small>{t.assistant.bookingPendingHint}</small>}
     </>
   )
 }
 
-function conversation(entries: ChatEntry[], input: string): { role: string; content: string }[] {
+function conversation(
+  entries: ChatEntry[],
+  input: string,
+  interruptedPrefix: string,
+): { role: string; content: string }[] {
   // Drop whole turns so every request starts with a user and ends with a user.
   const recent = entries.slice(-14).map(({ role, content, incomplete }) => {
     if (!incomplete) return { role, content }
-    const context = `【回复中断；以下仅为未完成的对话内容，未执行任何操作】\n${content}`
+    const context = `${interruptedPrefix}\n${content}`
     return { role, content: Array.from(context).slice(0, 4000).join('') }
   })
   while (
@@ -135,6 +134,7 @@ export function CalendarSprite({
   onSaved: () => Promise<unknown>
   onCalendar: (start?: string) => void
 }): ReactElement {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [entries, setEntries] = useState<ChatEntry[]>([])
   const [input, setInput] = useState('')
@@ -206,7 +206,7 @@ export function CalendarSprite({
     ])
     try {
       const result = await streamAssistant({
-        messages: conversation(previous, content),
+        messages: conversation(previous, content, t.assistant.interruptedPrefix),
         csrf,
         signal: active.signal,
         onText: (text) => {
@@ -253,9 +253,7 @@ export function CalendarSprite({
     try {
       await request('/api/assistant/confirm', { token: action.token }, csrf)
       const content =
-        action.operation === 'bookings'
-          ? '预约已发送，等待好友确认。'
-          : '操作已执行，日历和设置已更新。'
+        action.operation === 'bookings' ? t.assistant.confirmBookingDone : t.assistant.confirmOtherDone
       setEntries((items) =>
         items.map((item, i) => (i === index ? { ...item, content, status: 'done' } : item)),
       )
@@ -289,7 +287,7 @@ export function CalendarSprite({
       }}
       trigger={
         visible ? (
-          <button className="sprite-launcher" aria-label="打开日历精灵对话" aria-haspopup="dialog">
+          <button className="sprite-launcher" aria-label={t.assistant.launcherAria} aria-haspopup="dialog">
             <SpriteFace />
           </button>
         ) : null
@@ -300,21 +298,18 @@ export function CalendarSprite({
           <div className="sprite-welcome">
             <SpriteFace />
             <div>
-              <strong>嗨，我是你的小历！</strong>
-              <p>哪里不会用，或想安排什么，都可以告诉我。</p>
+              <strong>{t.assistant.welcomeTitle}</strong>
+              <p>{t.assistant.welcomeBody}</p>
             </div>
           </div>
         )}
-        <p className="sprite-privacy">
-          AI 可能出错。发送后，对话和查询所需的授权数据会交给配置的 AI
-          服务；操作需按钮确认。对话仅保留在本页，刷新或退出即清除。
-        </p>
+        <p className="sprite-privacy">{t.assistant.privacyNotice}</p>
         {enabled === false && (
           <Notice error>{errorMessage(new ApiError('assistant_not_configured', 503))}</Notice>
         )}
         {!entries.length && (
           <div className="sprite-suggestions">
-            {suggestions.map((text) => (
+            {t.assistant.suggestions.map((text) => (
               <Button
                 key={text}
                 disabled={busy || enabled !== true}
@@ -328,7 +323,7 @@ export function CalendarSprite({
         <div
           className="sprite-messages"
           role="log"
-          aria-label="与日历精灵的对话"
+          aria-label={t.assistant.chatLogAria}
           aria-live="polite"
           aria-relevant="additions text"
           onScroll={(event) => {
@@ -338,19 +333,19 @@ export function CalendarSprite({
         >
           {entries.map((entry, index) => (
             <article key={index} className={`sprite-message sprite-message--${entry.role}`}>
-              <small>{entry.role === 'user' ? '你' : '小历'}</small>
+              <small>{entry.role === 'user' ? t.assistant.you : t.assistant.name}</small>
               {entry.role === 'assistant' ? (
                 <AssistantMarkdown content={entry.content} streaming={entry.streaming} />
               ) : (
                 <p>{entry.content}</p>
               )}
-              {entry.incomplete && <small>回复已中断，内容尚未完成，未执行任何操作。</small>}
+              {entry.incomplete && <small>{t.assistant.incompleteNotice}</small>}
               {entry.action && (
                 <div className="sprite-action">
                   <ActionSummary action={entry.action} />
                   {entry.status === 'pending' && (
                     <>
-                      <small>卡片有效期 15 分钟；继续对话会替换未确认卡片。</small>
+                      <small>{t.assistant.cardExpiryNote}</small>
                       <div className="actions">
                         <Button
                           variant="primary"
@@ -359,7 +354,7 @@ export function CalendarSprite({
                             if (entry.action) void confirm(index, entry.action)
                           }}
                         >
-                          确认执行
+                          {t.assistant.confirmBtn}
                         </Button>
                         <Button
                           disabled={busy}
@@ -371,7 +366,7 @@ export function CalendarSprite({
                             )
                           }
                         >
-                          取消
+                          {t.app.cancel}
                         </Button>
                       </div>
                     </>
@@ -379,7 +374,7 @@ export function CalendarSprite({
                   {entry.status === 'done' && (
                     <>
                       <span className="sprite-done">
-                        <Check size={16} /> 已执行
+                        <Check size={16} /> {t.assistant.executedBadge}
                       </span>
                       <Button
                         onClick={() => {
@@ -387,34 +382,32 @@ export function CalendarSprite({
                           onCalendar(entry.action?.command.start)
                         }}
                       >
-                        查看日历
+                        {t.assistant.viewCalendarBtn}
                       </Button>
                     </>
                   )}
-                  {entry.status === 'cancelled' && (
-                    <small>此卡片已取消或被后续对话替换，未执行。</small>
-                  )}
+                  {entry.status === 'cancelled' && <small>{t.assistant.cancelledNote}</small>}
                 </div>
               )}
             </article>
           ))}
           {busy && (
             <p className="sprite-thinking" role="status">
-              <Sparkles size={16} /> 小历正在处理…
+              <Sparkles size={16} /> {t.assistant.thinking}
             </p>
           )}
           <div ref={tail} />
         </div>
         {error && <Notice error>{error}</Notice>}
         <form className="sprite-composer" onSubmit={submit} aria-busy={busy}>
-          <Field label="告诉小历你想做什么">
+          <Field label={t.assistant.composerLabel}>
             <textarea
               rows={2}
               value={input}
               maxLength={2000}
               disabled={busy || enabled !== true}
-              placeholder="问个问题，或安排一段时间…"
-              title="Enter 发送，Shift + Enter 换行"
+              placeholder={t.assistant.composerPlaceholder}
+              title={t.assistant.composerTitle}
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
@@ -427,7 +420,7 @@ export function CalendarSprite({
           <div className="sprite-composer-actions">
             {busy && controller.current ? (
               <Button onClick={() => controller.current?.abort()}>
-                <Square size={15} /> 停止生成
+                <Square size={15} /> {t.assistant.stopBtn}
               </Button>
             ) : (
               <Button
@@ -435,7 +428,7 @@ export function CalendarSprite({
                 type="submit"
                 disabled={busy || !input.trim() || enabled !== true}
               >
-                <Send size={16} /> 发送
+                <Send size={16} /> {t.assistant.sendBtn}
               </Button>
             )}
           </div>

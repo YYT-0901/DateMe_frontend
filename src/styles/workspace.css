@@ -82,6 +82,12 @@
 .topbar-tools .button--quiet:hover {
   background: var(--slate-700);
 }
+.language-button {
+  gap: 5px;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
+  font-size: 0.84rem;
+}
 .profile-button span:last-child {
   max-width: 110px;
   overflow: hidden;

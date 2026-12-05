@@ -3,18 +3,14 @@ import { useState } from 'react'
 import type { BookingSummary, Proposal, Snapshot } from '../../api/types'
 import type { Action } from '../../app/useWorkspace'
 import { Avatar, Badge, Button, Choices, Empty, PageHeading, Panel, Status } from '../../components/ui'
-import { statusLabels } from '../../lib/copy'
+import { statusLabel } from '../../lib/copy'
+import { useI18n } from '../../lib/i18n'
 import { isParticipant, nameOf, otherPerson, pendingCount, pendingProposal } from '../../lib/snapshot'
-import { rangeLabel, zoneLabel, zonedParts } from '../../lib/time'
+import { monthTileLabel, rangeLabel, zoneLabel, zonedParts } from '../../lib/time'
 import { BookingReplyButtons } from './BookingDetails'
 
 export type BookingView = 'inbox' | 'sent' | 'received' | 'all'
 const statuses = ['pending', 'confirmed', 'rejected', 'withdrawn', 'cancelled', 'expired'] as const
-const requestTypes = {
-  booking: { label: '预约申请', tone: 'green' },
-  change: { label: '改期申请', tone: 'blue' },
-  cancel: { label: '取消申请', tone: 'red' },
-} as const
 
 export function Bookings({
   state,
@@ -35,6 +31,12 @@ export function Bookings({
   onOpen: (booking: BookingSummary) => void
   onProposal: (proposal: Proposal) => void
 }) {
+  const { locale, t } = useI18n()
+  const requestTypes = {
+    booking: { label: t.bookings.kindBooking, tone: 'green' },
+    change: { label: t.bookings.kindChange, tone: 'blue' },
+    cancel: { label: t.bookings.kindCancel, tone: 'red' },
+  } as const
   const [filter, setFilter] = useState('all')
   const bookings = state.bookings.filter((booking) => {
     if (!isParticipant(state, booking) || (filter !== 'all' && booking.status !== filter)) return false
@@ -51,42 +53,40 @@ export function Bookings({
 
   return (
     <>
-      <PageHeading title="预约" description="查看你发出的邀约、收到的请求和变更申请。">
+      <PageHeading title={t.bookings.title} description={t.bookings.description}>
         <Button variant="primary" onClick={onCreate}>
           <Plus size={18} aria-hidden="true" />
-          发起预约
+          {t.bookings.createBtn}
         </Button>
       </PageHeading>
       <Panel className="filter-panel">
         <Choices
-          label="预约分类"
+          label={t.bookings.categoryLabel}
           value={view}
           onChange={(next) => {
             setFilter('all')
             setView(next)
           }}
           options={[
-            ['inbox', `待我处理${pending ? ` (${pending})` : ''}`],
-            ['sent', '我发出的'],
-            ['received', '我收到的'],
-            ['all', '全部预约'],
+            ['inbox', t.bookings.tabInbox(pending)],
+            ['sent', t.bookings.tabSent],
+            ['received', t.bookings.tabReceived],
+            ['all', t.bookings.tabAll],
           ]}
         />
         <div className="filter-bar">
-          <span>
-            {bookings.length} 个预约 · {zoneLabel(zone)}
-          </span>
+          <span>{t.bookings.countSummary(bookings.length, zoneLabel(zone, locale))}</span>
           <label>
-            状态{' '}
+            {t.bookings.statusFilterLabel}{' '}
             <select
-              aria-label="按预约状态筛选"
+              aria-label={t.bookings.statusFilterAria}
               value={filter}
               onChange={(event) => setFilter(event.target.value)}
             >
-              <option value="all">全部状态</option>
+              <option value="all">{t.bookings.allStatuses}</option>
               {statuses.map((status) => (
                 <option key={status} value={status}>
-                  {statusLabels[status]}
+                  {statusLabel(status, locale)}
                 </option>
               ))}
             </select>
@@ -99,7 +99,7 @@ export function Bookings({
           const proposal = pendingProposal(state, booking.id)
           const requestKind = view === 'inbox' ? (proposal?.kind ?? 'booking') : undefined
           const requestType = requestKind ? requestTypes[requestKind] : undefined
-          const other = nameOf(state, otherPerson(state, booking))
+          const other = nameOf(state, otherPerson(state, booking), locale)
           return (
             <article
               className="panel booking-card"
@@ -108,7 +108,7 @@ export function Bookings({
               data-request-kind={requestKind}
             >
               <div className="date-tile">
-                <small>{Number(date.slice(5, 7))}月</small>
+                <small>{monthTileLabel(date, locale)}</small>
                 <strong>{date.slice(8)}</strong>
               </div>
               <div className="record-main">
@@ -123,38 +123,37 @@ export function Bookings({
                 <div className="record-meta">
                   <span>
                     <Avatar name={other} />
-                    {other} · {booking.owner === state.viewer ? 'TA 约我' : '我约 TA'}
+                    {other} · {booking.owner === state.viewer ? t.bookings.theyBookedMe : t.bookings.iBookedThem}
                   </span>
                   <span>
                     <Clock3 size={15} aria-hidden="true" />
-                    {rangeLabel(booking, zone, true)}
+                    {rangeLabel(booking, zone, true, locale)}
                   </span>
                   <span>
                     <MapPin size={15} aria-hidden="true" />
-                    {booking.place || '地点待商量'}
+                    {booking.place || t.bookings.locationTbd}
                   </span>
                 </div>
                 {proposal && (
                   <p className="record-note">
-                    {requestTypes[proposal.kind].label}
-                    {proposal.to === state.viewer ? '待你处理' : '已发出'} · 原约定保持不变
+                    {t.bookings.proposalNote(requestTypes[proposal.kind].label, proposal.to === state.viewer)}
                   </p>
                 )}
                 {!proposal && booking.status === 'pending' && (
-                  <p className="record-note">待确认请求可以重叠，双方时间暂未被占用。</p>
+                  <p className="record-note">{t.bookings.pendingOverlapNote}</p>
                 )}
                 {booking.reason && <p className="record-note">{booking.reason}</p>}
               </div>
               <div className="record-actions">
                 {proposal?.to === state.viewer ? (
                   <Button variant="primary" onClick={() => onProposal(proposal)}>
-                    查看申请
+                    {t.bookings.reviewProposal}
                   </Button>
                 ) : booking.status === 'pending' && booking.owner === state.viewer ? (
                   <BookingReplyButtons booking={booking} action={action} onClose={() => {}} />
                 ) : (
                   <Button onClick={() => onOpen(booking)}>
-                    查看详情
+                    {t.bookings.viewDetails}
                     <ArrowRight size={16} aria-hidden="true" />
                   </Button>
                 )}
@@ -164,7 +163,7 @@ export function Bookings({
         })}
         {!bookings.length && (
           <Panel>
-            <Empty title="没有符合条件的预约">试试其他筛选条件，或向朋友发出新的邀约。</Empty>
+            <Empty title={t.bookings.emptyTitle}>{t.bookings.emptyDesc}</Empty>
           </Panel>
         )}
       </div>

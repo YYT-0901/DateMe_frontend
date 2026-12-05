@@ -1,4 +1,5 @@
 import { ApiError } from './client'
+import { getActiveLocale } from '../lib/i18n'
 
 export type AssistantAction = {
   token: string
@@ -71,6 +72,7 @@ export async function streamAssistant({
       Accept: 'text/event-stream',
       'Content-Type': 'application/json',
       'X-CSRF-Token': csrf,
+      'X-DateMe-Language': getActiveLocale(),
     },
     credentials: 'same-origin',
     cache: 'no-store',

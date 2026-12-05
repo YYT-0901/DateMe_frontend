@@ -1,7 +1,7 @@
 import { Bell, CalendarDays, Inbox, RefreshCw, Search, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Activity, BookingSummary, Proposal, Snapshot } from '../api/types'
-import { Avatar, Brand, Button, Field, Modal, Notice, Status } from '../components/ui'
+import { Avatar, Brand, Button, Field, LanguageToggle, Modal, Notice, Status } from '../components/ui'
 import { Auth } from '../features/auth/Auth'
 import { CalendarSprite } from '../features/assistant/CalendarSprite'
 import { ActivityDetails, BookingDetails, ProposalDetails } from '../features/bookings/BookingDetails'
@@ -17,6 +17,7 @@ import { Calendar } from '../features/calendar/Calendar'
 import { Friends, InviteForm, type FriendsView } from '../features/friends/Friends'
 import { Notifications } from '../features/notifications/Notifications'
 import { Settings, type SettingsTab } from '../features/settings/Settings'
+import { useI18n } from '../lib/i18n'
 import {
   friendsOf,
   isFriend,
@@ -30,10 +31,10 @@ import { rangeLabel, weekFor, zonedParts } from '../lib/time'
 import { useWorkspace } from './useWorkspace'
 
 const navigation = [
-  { id: 'calendar', label: '日程', icon: CalendarDays },
-  { id: 'bookings', label: '预约', icon: Inbox },
-  { id: 'friends', label: '好友', icon: UsersRound },
-  { id: 'messages', label: '消息', icon: Bell },
+  { id: 'calendar', icon: CalendarDays },
+  { id: 'bookings', icon: Inbox },
+  { id: 'friends', icon: UsersRound },
+  { id: 'messages', icon: Bell },
 ] as const
 type Route = (typeof navigation)[number]['id'] | 'settings'
 const defaultSettingsTab: SettingsTab = 'account'
@@ -65,6 +66,7 @@ function SearchDialog({
   onPerson: (id: string) => void
   onBooking: (booking: BookingSummary) => void
 }) {
+  const { locale, t } = useI18n()
   const [query, setQuery] = useState('')
   const term = query.trim().toLocaleLowerCase()
   const matches = (input: string) => input.toLocaleLowerCase().includes(term)
@@ -72,39 +74,40 @@ function SearchDialog({
   const bookings = state.bookings.filter(
     (booking) =>
       isParticipant(state, booking) &&
-      (matches(booking.title) || matches(nameOf(state, otherPerson(state, booking)))),
+      (matches(booking.title) || matches(nameOf(state, otherPerson(state, booking), locale))),
   )
   return (
-    <Modal title="搜索" description="查找你的好友和参与的预约。" onClose={onClose}>
-      <Field label="搜索内容">
+    <Modal title={t.search.title} description={t.search.description} onClose={onClose}>
+      <Field label={t.search.fieldLabel}>
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="好友昵称或预约名称"
+          placeholder={t.search.placeholder}
         />
       </Field>
-      <h3>好友</h3>
+      <h3>{t.search.friendsHeading}</h3>
       {friends.map((person) => (
         <button className="search-result" key={person.id} onClick={() => onPerson(person.id)}>
           <Avatar name={person.name} />
           {person.name}
         </button>
       ))}
-      {!friends.length && <p className="muted">没有匹配的好友。</p>}
-      <h3>预约</h3>
+      {!friends.length && <p className="muted">{t.search.noFriends}</p>}
+      <h3>{t.search.bookingsHeading}</h3>
       {bookings.map((booking) => (
         <button className="search-result" key={booking.id} onClick={() => onBooking(booking)}>
           <strong>{booking.title}</strong>
-          <small>{rangeLabel(booking, zone, true)}</small>
+          <small>{rangeLabel(booking, zone, true, locale)}</small>
           <Status status={booking.status} />
         </button>
       ))}
-      {!bookings.length && <p className="muted">没有匹配的预约。</p>}
+      {!bookings.length && <p className="muted">{t.search.noBookings}</p>}
     </Modal>
   )
 }
 
 function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorkspace>; state: Snapshot }) {
+  const { locale, t, toggleLocale } = useI18n()
   const [route, setRoute] = useState(currentRoute)
   const [targetId, setTarget] = useState(state.viewer)
   const [bookingView, setBookingView] = useState<BookingView>('inbox')
@@ -113,6 +116,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   const [overlay, setOverlay] = useState<Overlay | null>(null)
   const main = useRef<HTMLElement>(null)
   const poll = useRef(workspace.poll)
+  const previousLocale = useRef(locale)
   const {
     action,
     now,
@@ -132,12 +136,24 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   const me = state.people.find((person) => person.id === state.viewer)
   const zone = state.timezone
   const target = isFriend(state, targetId) ? targetId : state.viewer
+  const navLabels: Record<(typeof navigation)[number]['id'], string> = {
+    calendar: t.nav.calendar,
+    bookings: t.nav.bookings,
+    friends: t.nav.friends,
+    messages: t.nav.messages,
+  }
   const navBadges: Partial<Record<Route, { count: number; description: string }>> = {
-    bookings: { count: pendingCount(state), description: '待处理' },
-    friends: { count: pendingInviteCount(state), description: '待处理邀请' },
-    messages: { count: state.counts.unreadMessages, description: '未读' },
+    bookings: { count: pendingCount(state), description: t.nav.pendingBadge },
+    friends: { count: pendingInviteCount(state), description: t.nav.pendingInvitesBadge },
+    messages: { count: state.counts.unreadMessages, description: t.nav.unreadBadge },
   }
   const dismiss = () => setOverlay(null)
+
+  useEffect(() => {
+    if (previousLocale.current === locale) return
+    previousLocale.current = locale
+    void refresh(undefined, true)
+  }, [locale, refresh])
 
   useEffect(() => {
     function update() {
@@ -198,7 +214,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   async function openBooking(id: string) {
     const booking = await loadBooking(id)
     if (booking) setOverlay({ type: 'booking', id })
-    else setToast('无法加载这条预约详情。')
+    else setToast(t.app.cannotLoadBooking)
   }
   function openActivity(activity: Activity) {
     if (
@@ -214,7 +230,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
   }
   function openEvent(kind: 'activity' | 'booking', owner?: string, day?: string, time?: string) {
     if (kind === 'booking' && !friendsOf(state).length) {
-      setToast('先邀请一位朋友，双方确认后就可以预约。')
+      setToast(t.app.inviteFriendFirst)
       dismiss()
       navigate('friends')
       return
@@ -346,9 +362,9 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
       }
     }
     return (
-      <Modal title="记录已更新" description="此记录已变化或不再可查看。" onClose={dismiss}>
+      <Modal title={t.app.recordUpdatedTitle} description={t.app.recordUpdatedDesc} onClose={dismiss}>
         <div className="dialog-actions">
-          <Button onClick={dismiss}>关闭</Button>
+          <Button onClick={dismiss}>{t.app.close}</Button>
         </div>
       </Modal>
     )
@@ -364,7 +380,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
           main.current?.focus()
         }}
       >
-        跳到主要内容
+        {t.app.skipToMain}
       </a>
       <header className="topbar">
         <div className="topbar-inner">
@@ -378,8 +394,9 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
           >
             <Brand />
           </a>
-          <nav className="main-nav" aria-label="主导航">
-            {navigation.map(({ id, label, icon: Icon }) => {
+          <nav className="main-nav" aria-label={t.nav.mainAria}>
+            {navigation.map(({ id, icon: Icon }) => {
+              const label = navLabels[id]
               const badge = navBadges[id]
               return (
                 <a
@@ -387,7 +404,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
                   href={routeHref(id)}
                   aria-current={route === id ? 'page' : undefined}
                   aria-label={
-                    badge && badge.count > 0 ? `${label}，${badge.count} 条${badge.description}` : undefined
+                    badge && badge.count > 0 ? t.nav.badgeAria(label, badge.count, badge.description) : undefined
                   }
                   onClick={(event) => {
                     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -412,7 +429,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
             <Button
               className="icon-button"
               variant="quiet"
-              aria-label="搜索"
+              aria-label={t.nav.searchAria}
               onClick={() =>
                 void loadBookings().then((result) => {
                   if (result) setOverlay({ type: 'search' })
@@ -424,17 +441,18 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
             <Button
               className="icon-button"
               variant="quiet"
-              aria-label="刷新"
+              aria-label={t.nav.refreshAria}
               disabled={reading || working}
               onClick={() => void refresh()}
             >
               <RefreshCw size={18} />
             </Button>
+            <LanguageToggle onToggle={() => toggleLocale()} />
             <Button
               className="profile-button"
               variant="quiet"
               onClick={() => navigate('settings')}
-              aria-label="打开偏好设置"
+              aria-label={t.nav.settingsAria}
             >
               <Avatar name={me?.name || ''} />
               <span>{me?.name}</span>
@@ -445,7 +463,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
       <main className="workspace" id="main-content" tabIndex={-1} ref={main} aria-busy={reading || working}>
         {workspace.error && (
           <Notice error>
-            {workspace.error} <Button onClick={() => void refresh()}>重试</Button>
+            {workspace.error} <Button onClick={() => void refresh()}>{t.app.retry}</Button>
           </Notice>
         )}
         {route === 'calendar' && state.calendarOwner === target && (
@@ -499,7 +517,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
         )}
         {((route === 'calendar' && state.calendarOwner !== target) ||
           (route !== 'calendar' && !workspace.loaded[route])) && (
-          <div className="panel loading" role="status">正在加载当前页面…</div>
+          <div className="panel loading" role="status">{t.app.loadingPage}</div>
         )}
       </main>
       {renderOverlay()}
@@ -518,7 +536,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
         {workspace.toast && (
           <div className="panel toast">
             {workspace.toast}
-            <Button variant="quiet" aria-label="关闭提示" onClick={() => setToast('')}>
+            <Button variant="quiet" aria-label={t.app.closeToast} onClick={() => setToast('')}>
               ×
             </Button>
           </div>
@@ -529,6 +547,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
 }
 
 export function App() {
+  const { t } = useI18n()
   const workspace = useWorkspace()
   if (workspace.state)
     return <SignedIn key={workspace.state.viewer} state={workspace.state} workspace={workspace} />
@@ -536,7 +555,7 @@ export function App() {
     return (
       <main className="loading" role="status">
         <Brand />
-        正在打开日程…
+        {t.app.opening}
       </main>
     )
   return (

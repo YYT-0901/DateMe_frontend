@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { SquarePen, X } from 'lucide-react'
 import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Button } from '../../components/ui'
+import { useI18n } from '../../lib/i18n'
 
 const minimumWidth = 360
 
@@ -20,6 +21,7 @@ export function SpriteDrawer({
   newConversationDisabled: boolean
   children: ReactNode
 }): ReactElement {
+  const { t } = useI18n()
   const [width, setWidth] = useState(540)
   const heading = useRef<HTMLHeadingElement>(null)
   const maximumWidth = Math.max(minimumWidth, Math.min(1000, window.innerWidth - 48))
@@ -44,7 +46,7 @@ export function SpriteDrawer({
           <div
             className="sprite-resizer"
             role="separator"
-            aria-label="调整聊天侧栏宽度"
+            aria-label={t.assistant.resizerAria}
             aria-orientation="vertical"
             aria-valuemin={minimumWidth}
             aria-valuemax={maximumWidth}
@@ -86,21 +88,21 @@ export function SpriteDrawer({
           <div className="sprite-drawer-header">
             <div>
               <Dialog.Title ref={heading} tabIndex={-1}>
-                小历
+                {t.assistant.name}
               </Dialog.Title>
             </div>
             <div className="sprite-drawer-actions">
               <Button
                 className="icon-button"
-                aria-label="创建新会话"
-                title="创建新会话"
+                aria-label={t.assistant.newChatAria}
+                title={t.assistant.newChatAria}
                 disabled={newConversationDisabled}
                 onClick={onNewConversation}
               >
                 <SquarePen size={19} aria-hidden="true" />
               </Button>
               <Dialog.Close asChild>
-                <Button className="icon-button" aria-label="关闭">
+                <Button className="icon-button" aria-label={t.app.close}>
                   <X size={19} aria-hidden="true" />
                 </Button>
               </Dialog.Close>

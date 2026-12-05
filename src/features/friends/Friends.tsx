@@ -17,33 +17,35 @@ import {
 } from '../../components/ui'
 import { fieldValue } from '../../lib/forms'
 import { useOperation } from '../../components/useOperation'
+import { useI18n } from '../../lib/i18n'
 import { friendsOf, nameOf, pendingInviteCount } from '../../lib/snapshot'
 
 export type FriendsView = 'friends' | 'invites'
 
 function InvitationRow({ item, state, action }: { item: Invitation; state: Snapshot; action: Action }) {
+  const { locale, t } = useI18n()
   const incoming = item.to === state.viewer
-  const name = nameOf(state, incoming ? item.from : item.to)
+  const name = nameOf(state, incoming ? item.from : item.to, locale)
   const operation = useOperation()
   const reply = (accept: boolean) =>
     void operation.run(() =>
       action(
         '/api/friends/reply',
         { id: item.id, accept },
-        accept ? '已经成为好友，可以互相预约。' : '已暂不接受这次好友邀请。',
+        accept ? t.friends.acceptToast : t.friends.declineToast,
       ),
     )
   return (
     <article className="panel invite-card">
       <Avatar name={name} />
       <div className="record-main">
-        <h2>{incoming ? `${name} 想加你为好友` : `发给 ${name} 的邀请`}</h2>
+        <h2>{incoming ? t.friends.wantsToConnect(name) : t.friends.sentInviteTo(name)}</h2>
         <p>
           {item.status === 'pending'
-            ? '对方接受后，双方可以查看忙闲与发起预约。'
+            ? t.friends.pendingDesc
             : item.status === 'accepted'
-              ? '你们已互为好友。'
-              : '这次邀请未被接受。'}
+              ? t.friends.acceptedDesc
+              : t.friends.rejectedDesc}
         </p>
         {operation.error && <Notice error>{operation.error}</Notice>}
       </div>
@@ -51,10 +53,10 @@ function InvitationRow({ item, state, action }: { item: Invitation; state: Snaps
         {incoming && item.status === 'pending' ? (
           <>
             <Button disabled={operation.busy} onClick={() => reply(false)}>
-              暂不接受
+              {t.friends.declineInvite}
             </Button>
             <Button disabled={operation.busy} variant="primary" onClick={() => reply(true)}>
-              接受好友
+              {t.friends.acceptInvite}
             </Button>
           </>
         ) : (
@@ -80,25 +82,26 @@ export function Friends({
   onInvite: () => void
   onCalendar: (id: string) => void
 }) {
+  const { t } = useI18n()
   const friends = friendsOf(state)
   const invites = state.invites.filter((item) => item.from === state.viewer || item.to === state.viewer)
   const pending = pendingInviteCount(state)
   return (
     <>
-      <PageHeading title="好友" description="接受邀请后，就能查看彼此的忙闲并发起预约。">
+      <PageHeading title={t.friends.title} description={t.friends.description}>
         <Button variant="primary" onClick={onInvite}>
           <Plus size={18} aria-hidden="true" />
-          邀请好友
+          {t.friends.inviteBtn}
         </Button>
       </PageHeading>
       <Panel className="filter-panel">
         <Choices
-          label="好友分类"
+          label={t.friends.categoryLabel}
           value={view}
           onChange={setView}
           options={[
-            ['friends', `我的好友 (${friends.length})`],
-            ['invites', `好友邀请${pending ? ` (${pending})` : ''}`],
+            ['friends', t.friends.myFriendsTab(friends.length)],
+            ['invites', t.friends.invitesTab(pending)],
           ]}
         />
       </Panel>
@@ -108,7 +111,7 @@ export function Friends({
             <article className="panel friend-card" key={person.id}>
               <div className="between">
                 <Avatar name={person.name} />
-                <Badge tone="green">互为好友</Badge>
+                <Badge tone="green">{t.friends.mutualBadge}</Badge>
               </div>
               <h2>{person.name}</h2>
               <p className="muted">{person.email}</p>
@@ -118,7 +121,7 @@ export function Friends({
                   {person.region}
                 </span>
                 <Button onClick={() => onCalendar(person.id)}>
-                  查看日历 <ArrowRight size={16} aria-hidden="true" />
+                  {t.friends.viewCalendar} <ArrowRight size={16} aria-hidden="true" />
                 </Button>
               </div>
             </article>
@@ -133,8 +136,8 @@ export function Friends({
       )}
       {!(view === 'friends' ? friends : invites).length && (
         <Panel>
-          <Empty title={view === 'friends' ? '还没有好友' : '暂时没有好友邀请'}>
-            可以用已注册的邮箱邀请朋友。
+          <Empty title={view === 'friends' ? t.friends.emptyFriendsTitle : t.friends.emptyInvitesTitle}>
+            {t.friends.emptyDesc}
           </Empty>
         </Panel>
       )}
@@ -151,11 +154,12 @@ export function InviteForm({
   onClose: () => void
   onSent: () => void
 }) {
+  const { t } = useI18n()
   const operation = useOperation()
   return (
     <Modal
-      title="邀请好友"
-      description="请填写好友注册 DateMe 时使用的邮箱。"
+      title={t.friends.inviteModalTitle}
+      description={t.friends.inviteModalDesc}
       onClose={onClose}
       busy={operation.busy}
     >
@@ -168,14 +172,14 @@ export function InviteForm({
             await action(
               '/api/friends/invite',
               { email: fieldValue(data, 'email').trim().toLowerCase() },
-              '邀请已发出，等待对方接受。',
+              t.friends.inviteSentToast,
             )
             onSent()
             onClose()
           })
         }
       >
-        <Field label="好友的邮箱">
+        <Field label={t.friends.friendEmailLabel}>
           <input
             name="email"
             type="email"
@@ -187,12 +191,12 @@ export function InviteForm({
         </Field>
         <Notice>
           <UserRoundPlus size={17} aria-hidden="true" />
-          接受邀请后，双方才会成为好友。
+          {t.friends.inviteNotice}
         </Notice>
         <div className="dialog-actions">
-          <Button onClick={onClose}>取消</Button>
+          <Button onClick={onClose}>{t.app.cancel}</Button>
           <Button type="submit" variant="primary">
-            发送好友邀请
+            {t.friends.sendInviteBtn}
           </Button>
         </div>
       </Form>

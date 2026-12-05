@@ -1,9 +1,10 @@
 import { CalendarDays, Eye, EyeOff, Heart, KeyRound, LockKeyhole, Mail, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ApiError, request } from '../../api/client'
-import { Brand, Button, Field, Form, Notice, Panel } from '../../components/ui'
+import { Brand, Button, Field, Form, LanguageToggle, Notice, Panel } from '../../components/ui'
 import { fieldValue, maxPasswordBytes, minRegistrationPasswordLength } from '../../lib/forms'
 import { errorMessage, InputError, invalidPasswordMessage } from '../../lib/copy'
+import { useI18n } from '../../lib/i18n'
 
 type Mode = 'password' | 'code' | 'register' | 'oidc-register'
 type Challenge = { id: string; email: string; retryAt: number }
@@ -16,6 +17,7 @@ function removeAuthParam(key: string) {
 }
 
 function PasswordInput(props: ComponentProps<'input'>) {
+  const { t } = useI18n()
   const [visible, setVisible] = useState(false)
   const Icon = visible ? EyeOff : Eye
 
@@ -25,7 +27,7 @@ function PasswordInput(props: ComponentProps<'input'>) {
       <Button
         className="password-toggle"
         variant="quiet"
-        aria-label={visible ? '隐藏密码' : '显示密码'}
+        aria-label={visible ? t.auth.hidePassword : t.auth.showPassword}
         onClick={() => setVisible((current) => !current)}
       >
         <Icon size={16} aria-hidden="true" />
@@ -43,6 +45,7 @@ export function Auth({
   connectionError: string
   retry: () => void
 }) {
+  const { locale, t, toggleLocale } = useI18n()
   const [mode, setMode] = useState<Mode>(() =>
     new URLSearchParams(location.search).get('auth_step') === 'oidc_registration' ? 'oidc-register' : 'password',
   )
@@ -149,16 +152,16 @@ export function Auth({
         (Array.from(password).length < minRegistrationPasswordLength ||
           new TextEncoder().encode(password).length > maxPasswordBytes)
       ) {
-        throw new InputError(invalidPasswordMessage)
+        throw new InputError(invalidPasswordMessage(locale))
       }
-      if (registering && !name) throw new InputError('请填写昵称。')
+      if (registering && !name) throw new InputError(t.auth.missingName)
       if (oidcRegistration) {
         await authenticate('/api/auth/oidc/register', { name, password })
         removeAuthParam('auth_step')
         return
       }
       if (mode === 'password') return authenticate('/api/auth/password', { email: normalizedEmail, password })
-      if (!challenge) throw new InputError('请先获取这个邮箱对应的验证码。')
+      if (!challenge) throw new InputError(t.auth.missingCode)
       const verification = { email: normalizedEmail, challenge: challenge.id, code }
       if (mode === 'code') return authenticate('/api/auth/verify', verification)
       return authenticate('/api/auth/register', { ...verification, name, password })
@@ -170,6 +173,9 @@ export function Auth({
       <header className="topbar auth-topbar">
         <div className="topbar-inner">
           <Brand />
+          <div className="topbar-tools">
+            <LanguageToggle onToggle={() => toggleLocale()} />
+          </div>
         </div>
       </header>
       <main className="auth-main">
@@ -178,11 +184,11 @@ export function Auth({
             DateMe
           </div>
           <h1>
-            把时间留给
+            {t.auth.headlineLine1}
             <br />
-            想见的人。
+            {t.auth.headlineLine2}
           </h1>
-          <p>共享忙闲，发出邀约，在彼此都有空的时候见面。</p>
+          <p>{t.auth.subtitle}</p>
           <div className="calendar-art" aria-hidden="true">
             <div className="art-frame">
               <div className="art-header">
@@ -209,30 +215,36 @@ export function Auth({
           <div className="auth-features">
             <span>
               <CalendarDays size={16} />
-              共享日历
+              {t.auth.sharedCalendars}
             </span>
             <span>
               <UsersRound size={16} />
-              双向预约
+              {t.auth.mutualBookings}
             </span>
             <span>
               <LockKeyhole size={16} />
-              独立权限
+              {t.auth.perEventPrivacy}
             </span>
           </div>
         </section>
         <Panel className="auth-panel">
           <div className="auth-panel-title">
             <Mail size={20} aria-hidden="true" />
-            <h2>{oidcRegistration ? '完成注册' : registering ? '注册 DateMe' : '登录 DateMe'}</h2>
+            <h2>
+              {oidcRegistration
+                ? t.auth.titleOidcRegister
+                : registering
+                  ? t.auth.titleRegister
+                  : t.auth.titleSignin}
+            </h2>
           </div>
-          {oidcRegistration && oidcEmail && <p className="muted">邮箱已验证。请设置昵称和 DateMe 密码。</p>}
-          {oidcRegistration && !oidcEmail && !error && <p role="status">正在确认已验证的邮箱…</p>}
+          {oidcRegistration && oidcEmail && <p className="muted">{t.auth.oidcVerifiedHint}</p>}
+          {oidcRegistration && !oidcEmail && !error && <p role="status">{t.auth.oidcChecking}</p>}
           {connectionError && (
             <Notice error>
               {connectionError}{' '}
               <Button variant="quiet" onClick={retry}>
-                重试连接
+                {t.auth.retryConnection}
               </Button>
             </Notice>
           )}
@@ -247,20 +259,20 @@ export function Auth({
                 }}
               >
                 <KeyRound size={17} aria-hidden="true" />
-                使用 {oidc.name} {registering ? '注册' : '登录或注册'}
+                {t.auth.oidcContinue(oidc.name, registering)}
               </Button>
               <div className="auth-divider" aria-hidden="true">
-                <span>或</span>
+                <span>{t.auth.dividerOr}</span>
               </div>
             </>
           )}
           <Form onSubmit={submit} busy={busy || (oidcRegistration && !oidcEmail)} error={error}>
             {registering && (
-              <Field label="昵称">
+              <Field label={t.auth.nickname}>
                 <input name="name" autoComplete="nickname" maxLength={40} required />
               </Field>
             )}
-            <Field label={oidcRegistration ? '已验证邮箱' : '邮箱'}>
+            <Field label={oidcRegistration ? t.auth.verifiedEmail : t.auth.email}>
               <input
                 ref={emailInput}
                 type="email"
@@ -279,10 +291,7 @@ export function Auth({
               />
             </Field>
             {mode !== 'code' && (
-              <Field
-                label="密码"
-                hint={registering ? `至少 ${minRegistrationPasswordLength} 个字符。` : undefined}
-              >
+              <Field label={t.auth.password} hint={registering ? t.auth.passwordHint : undefined}>
                 <PasswordInput
                   key={mode}
                   name="password"
@@ -294,7 +303,7 @@ export function Auth({
             {requiresCode && (
               <>
                 <div className="code-row">
-                  <Field label="邮箱验证码">
+                  <Field label={t.auth.emailCode}>
                     <input
                       name="code"
                       value={code}
@@ -307,30 +316,30 @@ export function Auth({
                     />
                   </Field>
                   <Button disabled={seconds > 0} onClick={sendCode}>
-                    {seconds ? `${seconds}秒后重发` : '获取验证码'}
+                    {seconds ? t.auth.resendIn(seconds) : t.auth.sendCode}
                   </Button>
                 </div>
                 {challenge && (
                   <p className="muted" role="status">
-                    验证码已提交发送，10 分钟内有效。
+                    {t.auth.codeSentStatus}
                   </p>
                 )}
               </>
             )}
             <Button variant="primary" className="auth-submit" type="submit">
-              {busy ? '处理中…' : registering ? '创建账号' : '登录'}
+              {busy ? t.app.working : registering ? t.auth.submitRegister : t.auth.submitSignin}
             </Button>
           </Form>
           <div className="auth-switch">
             {registering ? (
-              <span>已有账号？</span>
+              <span>{t.auth.hasAccount}</span>
             ) : (
               <Button
                 variant="quiet"
                 disabled={busy}
                 onClick={() => switchMode(mode === 'password' ? 'code' : 'password')}
               >
-                {mode === 'password' ? '使用验证码登录' : '使用密码登录'}
+                {mode === 'password' ? t.auth.useCodeLogin : t.auth.usePasswordLogin}
               </Button>
             )}
             <Button
@@ -338,7 +347,7 @@ export function Auth({
               disabled={busy}
               onClick={() => switchMode(registering ? 'password' : 'register')}
             >
-              {registering ? '返回登录' : '注册账号'}
+              {registering ? t.auth.backToLogin : t.auth.createAccountLink}
             </Button>
           </div>
         </Panel>

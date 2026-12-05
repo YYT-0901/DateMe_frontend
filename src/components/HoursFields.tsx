@@ -8,14 +8,13 @@ import {
   type KeyboardEvent,
   type MouseEvent,
 } from 'react'
+import { useI18n } from '../lib/i18n'
 import { Button } from './ui'
 import '../styles/clock-picker.css'
 
 type Step = 'hour' | 'minute'
 type Boundary = 'start' | 'end'
 
-const labels = { start: '开放开始', end: '开放结束' }
-const steps = { hour: '小时', minute: '分钟' }
 const hours = Array.from({ length: 24 }, (_, hour) => hour)
 const minuteMarks = Array.from({ length: 12 }, (_, index) => index * 5)
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -24,6 +23,8 @@ const angleAt = (value: number, step: Step) => (step === 'hour' ? (value % 12) *
 const radiusAt = (value: number, step: Step) => (step === 'hour' && value >= 12 ? 23 : 39)
 
 function Dial({ step, value, onPick }: { step: Step; value: number; onPick: (value: number) => void }) {
+  const { t } = useI18n()
+  const steps = { hour: t.clock.hourStep, minute: t.clock.minuteStep }
   const marks = step === 'hour' ? hours : minuteMarks
   const [focusIndex, setFocusIndex] = useState(() => {
     if (step === 'hour') return value === 24 ? 0 : value
@@ -72,7 +73,7 @@ function Dial({ step, value, onPick }: { step: Step; value: number; onPick: (val
     <div
       className={`clock-dial clock-dial--${step}`}
       role="group"
-      aria-label={`${steps[step]}表盘`}
+      aria-label={t.clock.dialAria(steps[step])}
       onClick={pickBetweenMinuteMarks}
     >
       {value !== 24 || step !== 'hour' ? (
@@ -100,7 +101,7 @@ function Dial({ step, value, onPick }: { step: Step; value: number; onPick: (val
             className={`clock-mark${step === 'hour' && mark >= 12 ? ' clock-mark--inner' : ''}`}
             style={position}
             aria-pressed={mark === value}
-            aria-label={`${pad(mark)}${step === 'hour' ? '时' : '分'}`}
+            aria-label={step === 'hour' ? t.clock.hourMarkAria(pad(mark)) : t.clock.minuteMarkAria(pad(mark))}
             tabIndex={index === focusIndex ? 0 : -1}
             onKeyDown={(event) => moveFocus(event, index)}
             onClick={() => {
@@ -117,6 +118,8 @@ function Dial({ step, value, onPick }: { step: Step; value: number; onPick: (val
 }
 
 export function HoursFields({ start, end, prefix = '' }: { start: string; end: string; prefix?: string }) {
+  const { t } = useI18n()
+  const labels = { start: t.clock.startLabel, end: t.clock.endLabel }
   const [times, setTimes] = useState({ start, end })
   const [active, setActive] = useState<Boundary | null>(null)
   const [step, setStep] = useState<Step>('hour')
@@ -147,11 +150,11 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
         }}
       >
         <div className="clock-editor-header">
-          <Dialog.Title>{labels[boundary]}时钟</Dialog.Title>
-          <div className="clock-readout" role="group" aria-label="切换小时和分钟">
+          <Dialog.Title>{t.clock.clockTitle(labels[boundary])}</Dialog.Title>
+          <div className="clock-readout" role="group" aria-label={t.clock.toggleUnitAria}>
             <Button
               variant="quiet"
-              aria-label={`选择小时，当前 ${pad(hour)}`}
+              aria-label={t.clock.selectHourAria(pad(hour))}
               aria-pressed={step === 'hour'}
               onClick={() => setStep('hour')}
             >
@@ -160,7 +163,7 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
             <span aria-hidden="true">:</span>
             <Button
               variant="quiet"
-              aria-label={`选择分钟，当前 ${pad(minute)}`}
+              aria-label={t.clock.selectMinuteAria(pad(minute))}
               aria-pressed={step === 'minute'}
               disabled={hour === 24}
               onClick={() => setStep('minute')}
@@ -172,12 +175,12 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
         <Dial key={`${boundary}-${step}`} step={step} value={step === 'hour' ? hour : minute} onPick={pick} />
         <div className="clock-editor-footer">
           {step === 'minute' && (
-            <div className="clock-minute-step" role="group" aria-label="微调分钟">
-              <Button aria-label="减一分钟" onClick={() => update(hour, wrap(minute - 1, 60))}>
+            <div className="clock-minute-step" role="group" aria-label={t.clock.fineTuneMinuteAria}>
+              <Button aria-label={t.clock.minusMinuteAria} onClick={() => update(hour, wrap(minute - 1, 60))}>
                 <Minus size={16} aria-hidden="true" />
               </Button>
-              <output aria-label="当前分钟">{pad(minute)}</output>
-              <Button aria-label="加一分钟" onClick={() => update(hour, wrap(minute + 1, 60))}>
+              <output aria-label={t.clock.currentMinuteAria}>{pad(minute)}</output>
+              <Button aria-label={t.clock.plusMinuteAria} onClick={() => update(hour, wrap(minute + 1, 60))}>
                 <Plus size={16} aria-hidden="true" />
               </Button>
             </div>
@@ -188,7 +191,7 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
             </Button>
           )}
           <Dialog.Close asChild>
-            <Button variant="primary" className="clock-done">完成</Button>
+            <Button variant="primary" className="clock-done">{t.clock.done}</Button>
           </Dialog.Close>
         </div>
       </Dialog.Content>
@@ -206,7 +209,7 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
                 triggers.current[boundary] = node
               }}
               className="clock-trigger"
-              aria-label={`${labels[boundary]} ${times[boundary]}`}
+              aria-label={t.clock.triggerAria(labels[boundary], times[boundary])}
               aria-haspopup="dialog"
               onClick={() => {
                 opener.current = boundary
@@ -233,7 +236,7 @@ export function HoursFields({ start, end, prefix = '' }: { start: string; end: s
           </Dialog.Portal>
         )}
       </Dialog.Root>
-      <small>24 小时制，结束时间可选 24:00。</small>
+      <small>{t.clock.hint}</small>
     </div>
   )
 }
