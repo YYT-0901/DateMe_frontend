@@ -10,12 +10,13 @@ import {
   type ReactNode,
 } from 'react'
 import { statusLabels } from '../lib/copy'
+import logoUrl from '../assets/logo.png'
 
 export function Brand() {
   return (
     <span className="brand">
-      <span className="brand-icon">
-        <CalendarDays size={20} aria-hidden="true" />
+      <span className="brand-icon" aria-hidden="true">
+        <img src={logoUrl} alt="" className="brand-logo" />
       </span>
       <span>DateMe</span>
     </span>
