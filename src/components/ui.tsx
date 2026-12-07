@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { CalendarDays, X } from 'lucide-react'
+import { CalendarDays, Smartphone, X } from 'lucide-react'
 import {
   cloneElement,
   useId,
@@ -20,6 +20,24 @@ export function Brand() {
       </span>
       <span>DateMe</span>
     </span>
+  )
+}
+
+export const MOBILE_APP_DOWNLOAD_URL =
+  ((import.meta.env.VITE_MOBILE_APP_DOWNLOAD_URL as string | undefined) ?? '').trim() ||
+  'https://github.com/YYT-0901/DateMe_app/releases/latest'
+
+export function DownloadAppLink({ className = '' }: { className?: string }) {
+  return (
+    <a
+      className={`download-app-link ${className}`.trim()}
+      href={MOBILE_APP_DOWNLOAD_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      <Smartphone size={16} aria-hidden="true" />
+      <span>下载手机端App</span>
+    </a>
   )
 }
 

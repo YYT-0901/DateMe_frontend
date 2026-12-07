@@ -1,7 +1,7 @@
 import { CalendarDays, Eye, EyeOff, Heart, KeyRound, LockKeyhole, Mail, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { ApiError, request } from '../../api/client'
-import { Brand, Button, Field, Form, Notice, Panel } from '../../components/ui'
+import { Brand, Button, DownloadAppLink, Field, Form, Notice, Panel } from '../../components/ui'
 import { fieldValue, maxPasswordBytes, minRegistrationPasswordLength } from '../../lib/forms'
 import { errorMessage, InputError, invalidPasswordMessage } from '../../lib/copy'
 
@@ -170,6 +170,7 @@ export function Auth({
       <header className="topbar auth-topbar">
         <div className="topbar-inner">
           <Brand />
+          <DownloadAppLink />
         </div>
       </header>
       <main className="auth-main">

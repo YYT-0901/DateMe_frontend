@@ -1,7 +1,7 @@
 import { Bell, CalendarDays, Inbox, RefreshCw, Search, UsersRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Activity, BookingSummary, Proposal, Snapshot } from '../api/types'
-import { Avatar, Brand, Button, Field, Modal, Notice, Status } from '../components/ui'
+import { Avatar, Brand, Button, DownloadAppLink, Field, Modal, Notice, Status } from '../components/ui'
 import { Auth } from '../features/auth/Auth'
 import { CalendarSprite } from '../features/assistant/CalendarSprite'
 import { ActivityDetails, BookingDetails, ProposalDetails } from '../features/bookings/BookingDetails'
@@ -409,6 +409,7 @@ function SignedIn({ workspace, state }: { workspace: ReturnType<typeof useWorksp
             })}
           </nav>
           <div className="topbar-tools">
+            <DownloadAppLink />
             <Button
               className="icon-button"
               variant="quiet"
