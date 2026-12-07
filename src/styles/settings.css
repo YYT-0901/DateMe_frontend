@@ -24,6 +24,16 @@
   padding-block: var(--space-3);
   border-bottom: 1px solid var(--divider);
 }
+.setting-line-copy {
+  display: grid;
+  gap: 4px;
+}
+.setting-line-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
 .ai-settings {
   display: grid;
   gap: var(--space-4);

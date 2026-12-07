@@ -62,13 +62,21 @@ export type Notice = {
   booking: string
 }
 export type Hours = { enabled: boolean; start: string; end: string }
+export type NotificationPreferences = { system: boolean; email: boolean }
 export type Preferences = {
   visibility: 'private' | 'public-name'
   defaultAvailability: Hours
   dateOverrides: { day: string; mode: 'closed' | 'custom'; start: string; end: string }[]
+  notifications?: NotificationPreferences
 }
 export type Home = {
-  viewer: { id: string; name: string; timezone: string }
+  viewer: {
+    id: string
+    name: string
+    timezone: string
+    systemNotifications?: boolean
+    emailNotifications?: boolean
+  }
   csrf: string
   now: string
   members: Person[]
@@ -104,6 +112,7 @@ export type Snapshot = {
   proposals: Proposal[]
   invites: Invitation[]
   notifications: Notice[]
+  notificationsEnabled: NotificationPreferences
   preferences: Record<string, Preferences>
   counts: Home['counts']
   calendarOwner?: string

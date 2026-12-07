@@ -1,4 +1,5 @@
 import { Bell, Clock3, KeyRound, LogOut, Mail, SlidersHorizontal, UserRound } from 'lucide-react'
+import { useState } from 'react'
 import type { Snapshot } from '../../api/types'
 import type { Action } from '../../app/useWorkspace'
 import { HoursFields } from '../../components/HoursFields'
@@ -8,6 +9,7 @@ import {
   Choices,
   Field,
   Form,
+  Modal,
   Notice,
   PageHeading,
   Panel,
@@ -104,6 +106,109 @@ function General({ state, zone, action }: { state: Snapshot; zone: string; actio
   )
 }
 
+function NotificationSettings({ state, action }: { state: Snapshot; action: Action }) {
+  const operation = useOperation()
+  const [confirmDisableOpen, setConfirmDisableOpen] = useState(false)
+  const [permissionNotice, setPermissionNotice] = useState('')
+  const systemEnabled = state.notificationsEnabled.system
+  const emailEnabled = state.notificationsEnabled.email
+
+  function toggleSystem() {
+    if (operation.busy) return
+    setPermissionNotice('')
+    if (systemEnabled) {
+      setConfirmDisableOpen(true)
+      return
+    }
+    void operation.run(async () => {
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        const result =
+          window.Notification.permission === 'granted'
+            ? 'granted'
+            : await window.Notification.requestPermission()
+        if (result !== 'granted') {
+          setPermissionNotice('浏览器未授予通知权限，请在浏览器设置中允许通知后再开启。')
+          return
+        }
+      }
+      await action('/api/preferences/notifications', { systemNotifications: true }, '系统消息通知已开启。')
+    })
+  }
+
+  function confirmDisableSystem() {
+    void operation.run(async () => {
+      await action('/api/preferences/notifications', { systemNotifications: false }, '系统消息通知已关闭。')
+      setConfirmDisableOpen(false)
+    })
+  }
+
+  function toggleEmail() {
+    if (operation.busy) return
+    const next = !emailEnabled
+    void operation.run(() =>
+      action(
+        '/api/preferences/notifications',
+        { emailNotifications: next },
+        next ? '邮件消息通知已开启。' : '邮件消息通知已关闭。',
+      ),
+    )
+  }
+
+  return (
+    <>
+      <p>管理好友请求、预约请求与预约确认的系统消息通知和邮件消息通知。</p>
+      <div className="setting-line">
+        <Bell size={20} aria-hidden="true" />
+        <div className="setting-line-copy">
+          <div className="setting-line-title">
+            <strong>系统消息通知</strong>
+            <Badge tone={systemEnabled ? 'green' : 'neutral'}>{systemEnabled ? '已开启' : '已关闭'}</Badge>
+          </div>
+          <small className="muted">好友请求、预约请求和预约确认时通过系统消息提醒。</small>
+        </div>
+        <Button variant={systemEnabled ? 'secondary' : 'primary'} disabled={operation.busy} onClick={toggleSystem}>
+          {systemEnabled ? '关闭' : '开启'}
+        </Button>
+      </div>
+      {permissionNotice && <Notice error>{permissionNotice}</Notice>}
+      <div className="setting-line">
+        <Mail size={20} aria-hidden="true" />
+        <div className="setting-line-copy">
+          <div className="setting-line-title">
+            <strong>邮件消息通知</strong>
+            <Badge tone={emailEnabled ? 'green' : 'neutral'}>{emailEnabled ? '已开启' : '已关闭'}</Badge>
+          </div>
+          <small className="muted">预约动态与好友邀请同时发送邮件（默认关闭；验证码和安全邮件不受影响）。</small>
+        </div>
+        <Button variant={emailEnabled ? 'secondary' : 'primary'} disabled={operation.busy} onClick={toggleEmail}>
+          {emailEnabled ? '关闭' : '开启'}
+        </Button>
+      </div>
+      {operation.error && <Notice error>{operation.error}</Notice>}
+      <Notice>开启邮件消息通知后，如发送异常可在消息页重新加入发送队列。</Notice>
+      {confirmDisableOpen && (
+        <Modal
+          title="关闭系统消息通知？"
+          description="关闭后，好友请求、预约请求与预约确认将不再弹出系统消息提醒，可能错过重要动态。确认要关闭吗？"
+          onClose={() => {
+            if (!operation.busy) setConfirmDisableOpen(false)
+          }}
+        >
+          {operation.error && <Notice error>{operation.error}</Notice>}
+          <div className="dialog-actions">
+            <Button variant="secondary" disabled={operation.busy} onClick={() => setConfirmDisableOpen(false)}>
+              保持开启
+            </Button>
+            <Button variant="danger" disabled={operation.busy} onClick={confirmDisableSystem}>
+              确认关闭
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
 export type SettingsTab = 'general' | 'notifications' | 'account' | 'ai'
 
 export function Settings({
@@ -178,18 +283,7 @@ export function Settings({
             <>
               <PanelBar>通知方式</PanelBar>
               <div className="panel-content">
-                <p>预约提交、处理与变更会通知双方。</p>
-                <div className="setting-line">
-                  <Bell size={20} aria-hidden="true" />
-                  <strong>站内消息</strong>
-                  <Badge tone="green">保持开启</Badge>
-                </div>
-                <div className="setting-line">
-                  <Mail size={20} aria-hidden="true" />
-                  <strong>预约邮件通知</strong>
-                  <Badge tone="green">保持开启</Badge>
-                </div>
-                <Notice>邮件发送异常时，可在消息页重新加入发送队列。</Notice>
+                <NotificationSettings {...{ state, action }} />
               </div>
             </>
           )}

@@ -10,6 +10,7 @@ const delivery: Record<string, string> = {
   sent: '邮件已发送',
   failed: '邮件发送失败',
   skipped: '已跳过过时邮件',
+  disabled: '未开启邮件通知',
 }
 
 function MessageRow({

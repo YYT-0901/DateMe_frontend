@@ -44,6 +44,10 @@ function initialSnapshot(home: Home): Snapshot {
     proposals: [],
     invites: [],
     notifications: [],
+    notificationsEnabled: {
+      system: Boolean(home.viewer.systemNotifications),
+      email: Boolean(home.viewer.emailNotifications),
+    },
     preferences: {},
     counts: home.counts,
   }
@@ -140,6 +144,10 @@ export function useWorkspace() {
                 friendships: home.members
                   .filter((member) => member.id !== home.viewer.id)
                   .map((member) => [home.viewer.id, member.id] as [string, string]),
+                notificationsEnabled: {
+                  system: home.viewer.systemNotifications ?? current.notificationsEnabled.system,
+                  email: home.viewer.emailNotifications ?? current.notificationsEnabled.email,
+                },
                 counts: home.counts,
               }
             : initialSnapshot(home)
@@ -171,6 +179,7 @@ export function useWorkspace() {
           calendars: { [page.owner]: page.activities },
           availability: page.availability.map((window) => ({ ...window, owner: page.owner })),
           nextBooking: page.nextBooking,
+          notificationsEnabled: page.preferences?.notifications ?? current.notificationsEnabled,
           preferences: page.preferences
             ? { ...current.preferences, [current.viewer]: page.preferences }
             : current.preferences,
@@ -294,6 +303,7 @@ export function useWorkspace() {
         update((current) => ({
           ...current,
           people: mergePeople(current.people, [settings.person]),
+          notificationsEnabled: settings.preferences.notifications ?? current.notificationsEnabled,
           preferences: { ...current.preferences, [current.viewer]: settings.preferences },
         }))
         setLoaded((current) => ({ ...current, settings: true }))
