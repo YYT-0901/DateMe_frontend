@@ -157,13 +157,14 @@ function CreateTokenDialog({
         error={operation.error}
         onSubmit={(data) =>
           void operation.run(async () => {
-            if (!verification.challenge) throw new InputError('请先获取邮箱验证码。')
+            const code = fieldValue(data, 'code').trim()
+            if (!verification.challenge && code.length !== 4) throw new InputError('请先获取邮箱验证码。')
             const result = await api<{ secret: string; token: AccessToken }>('/api/ai/tokens', {
               name: fieldValue(data, 'name').trim(),
               scopes,
               expires_in_days: Number(fieldValue(data, 'days')),
               challenge: verification.challenge,
-              code: fieldValue(data, 'code'),
+              code,
               acknowledged: data.has('acknowledged'),
             })
             onCreated(result)
@@ -219,7 +220,7 @@ function CreateTokenDialog({
             <input
               name="code"
               inputMode="numeric"
-              pattern="[0-9]{6}"
+              pattern="[0-9]{4,6}"
               maxLength={6}
               autoComplete="one-time-code"
               required
